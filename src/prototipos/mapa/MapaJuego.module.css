@@ -1,0 +1,398 @@
+.contenedor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-tertiary);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+
+/* ─── Capa mundo: terreno y zonas apagados, fichas saturadas ─────────────── */
+
+.mesa {
+  fill: var(--bg);
+}
+
+.zonaPropia {
+  fill: rgba(47, 111, 181, 0.11);
+}
+
+.zonaEnemiga {
+  fill: rgba(178, 58, 58, 0.09);
+}
+
+.rejillaFina {
+  stroke: var(--text-tertiary);
+  stroke-opacity: 0.18;
+  stroke-width: 0.5;
+}
+
+.rejillaGruesa {
+  stroke: var(--text-tertiary);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+}
+
+.centro {
+  stroke: var(--text-tertiary);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+  stroke-dasharray: 6 6;
+}
+
+.terrenoDenso {
+  fill: #6b7a63;
+  fill-opacity: 0.5;
+  stroke: #56634f;
+  stroke-width: 1;
+}
+
+.terrenoLigero {
+  fill: #b9a86e;
+  fill-opacity: 0.4;
+  stroke: #9a8b55;
+  stroke-width: 1;
+}
+
+.anilloObjetivo {
+  fill: rgba(186, 117, 23, 0.08);
+  stroke: var(--color-gold);
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.ficha {
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.fichaPersonaje {
+  stroke: var(--color-gold-light);
+  stroke-width: 3;
+}
+
+.fantasma {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.anilloMov {
+  fill: rgba(47, 140, 90, 0.08);
+  stroke: #2f8c5a;
+  stroke-width: 2;
+}
+
+.anilloMovExcede {
+  fill: rgba(178, 58, 58, 0.06);
+  stroke: #b23a3a;
+  stroke-width: 2;
+}
+
+.anilloMovIman {
+  fill: rgba(47, 140, 90, 0.14);
+  stroke: #2f8c5a;
+  stroke-width: 4;
+}
+
+.anilloEnfrentamiento {
+  fill: none;
+  stroke: #d9a400;
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+}
+
+.recorrido {
+  stroke: #2f8c5a;
+  stroke-width: 2.5;
+}
+
+.recorridoExcede {
+  stroke: #b23a3a;
+  stroke-width: 2.5;
+}
+
+.medicion {
+  stroke: var(--text);
+  stroke-opacity: 0.7;
+  stroke-width: 1.5;
+}
+
+.medicionSinLdv {
+  stroke: var(--text-tertiary);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+/* ─── Capa pantalla ──────────────────────────────────────────────────────── */
+
+.objetivo {
+  fill: var(--color-gold);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.objetivoIcono {
+  fill: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.zonaToque {
+  fill: rgba(255, 200, 0, 0.12);
+  stroke: #d9a400;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+/* Selección en el color del texto: el dorado queda reservado a los personajes. */
+.halo {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 4;
+}
+
+.textoFicha {
+  fill: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+.iconoFicha {
+  pointer-events: none;
+}
+
+.insigniaPersonaje {
+  fill: #1a1a1a;
+  stroke: var(--color-gold-light);
+  stroke-width: 1.5;
+}
+
+.estrella {
+  fill: var(--color-gold-light);
+}
+
+/* Texto bajo la ficha, con halo del color del fondo para leerse sobre el terreno. */
+.etiquetaBajo,
+.etiquetaBajoSel {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: hanging;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.etiquetaBajoSel {
+  font-size: 13px;
+}
+
+.destello {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 5;
+  opacity: 0;
+  animation: destello 0.45s ease-in-out 4 alternate;
+}
+
+@keyframes destello {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.insignia {
+  fill: #1a1a1a;
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
+.textoInsignia {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.pastilla rect,
+.pastillaFuerte rect,
+.pastillaTenue rect,
+.pastillaAlerta rect {
+  fill: var(--bg);
+  stroke: var(--text-tertiary);
+  stroke-width: 0.5;
+}
+
+.pastillaFuerte rect {
+  fill: var(--text);
+  stroke: none;
+}
+
+.pastillaAlerta rect {
+  fill: #b23a3a;
+  stroke: none;
+}
+
+.pastilla text,
+.pastillaFuerte text,
+.pastillaTenue text,
+.pastillaAlerta text {
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: var(--text);
+}
+
+.pastillaFuerte text,
+.pastillaAlerta text {
+  fill: var(--bg);
+}
+
+.pastillaAlerta text {
+  fill: #fff;
+}
+
+.pastillaTenue text {
+  fill: var(--text-secondary);
+  font-weight: 500;
+}
+
+.pastillaTenue rect {
+  stroke-dasharray: 3 2;
+  stroke-width: 1;
+}
+
+/* ─── Selector de fichas superpuestas ───────────────────────────────────── */
+
+.selector {
+  position: absolute;
+  transform: translate(-50%, 12px);
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+  z-index: 5;
+}
+
+.opcionSelector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 16px;
+  font-size: 16px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: var(--border);
+  color: var(--text);
+}
+
+.opcionSelector:last-child {
+  border-bottom: none;
+}
+
+.puntoPropio,
+.puntoEnemigo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  background: #2f6fb5;
+  border-radius: 50%;
+}
+
+.puntoEnemigo {
+  background: #b23a3a;
+  border-radius: 6px;
+}
+
+/* ─── Ajuste fino del movimiento pendiente ──────────────────────────────── */
+
+/* Arriba: abajo la tapa el panel flotante en vertical, y la mano. */
+.barraAjuste {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  z-index: 4;
+}
+
+.botonAjuste,
+.botonConfirmar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 52px;
+  padding: 0 10px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+.botonAjuste:disabled {
+  opacity: 0.35;
+}
+
+.botonConfirmar {
+  color: #fff;
+  background: #2f8c5a;
+  border-color: #2f8c5a;
+}
+
+.lectura,
+.lecturaExcede {
+  min-width: 84px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.lecturaExcede {
+  color: #b23a3a;
+}

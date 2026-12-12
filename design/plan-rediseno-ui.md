@@ -1,0 +1,447 @@
+# Rediseño de la UI para jugar en tablet contra la IA — Plan
+
+> Estado: propuesta, sin implementar.
+> Creado: 2026-12-01
+>
+> Complementa a `design/plan-implementacion.md`, que describe el motor (geometría,
+> informe, Táctico). Este plan no toca ese núcleo: cambia la capa de UI, el modelo
+> de estado de la partida y la forma en que juega el oponente.
+
+## Objetivo
+
+Un jugador en la mesa, con una tablet, juega contra la IA pensando **solo en sus
+unidades**. La app conduce la partida: dice qué toca, ejecuta el turno enemigo acción
+por acción y resuelve sus tiradas. Más adelante, la misma app corre **escenarios PvE**
+que se agregan como datos.
+
+## Diagnóstico (resumen de la revisión)
+
+| # | Problema | Consecuencia en la mesa |
+|---|---|---|
+| 1 | El Táctico funciona por copiar/pegar entre apps | ~20 cambios de app por partida; en iPad, Safari puede descartar la pestaña y el plan se pierde (vive solo en el estado de `TacticoPanel`) |
+| 2 | La IA no resuelve sus ataques, ni juega mando y combate, ni reacciona en tu turno | El jugador sigue "pensando" por el enemigo |
+| 3 | Cuatro estados de partida separados (`EstadoTablero`, `PartidaTracker`, disposición, selección de ejército) | Ronda y PV se desincronizan; la lista de Ejército no llega al tablero |
+| 4 | Navegación por pestañas y no por flujo (Ejército/Partida → 6 subpestañas → 4 modales) | Nada indica qué toca ahora |
+| 5 | Mapa poco apto para tablet | Ver detalle abajo |
+| 6 | No es PWA, no funciona sin conexión, no hay Wake Lock, usa `confirm()` y depende de `:hover` | Falla justo donde se juega |
+
+Detalle del punto 5:
+
+- `.mesa` usa `aspect-ratio: 60 / 44`, pero el `viewBox` es `0 0 44 60`. El mapa usa cerca
+  de la mitad del ancho disponible (`Tablero2D.module.css:58`).
+- La vista no se gira según tu lado. Si eres atacante, tus unidades quedan arriba.
+- Los botones son chicos (contadores de 26px, letras de 11px). Las fichas solo muestran
+  un número, sin nombre.
+- No hay zoom, deshacer, ni "fantasma" de la posición anterior al arrastrar.
+- El editor de terreno (exportar a TypeScript, simetrizar) está en la UI del jugador.
+
+**Lo que se conserva sin cambios:** `src/engine/` (geometría, informe, heridas),
+`ia/validarPlan.ts`, `ia/corpus.ts`, `ia/prompts.ts`, `rules/` y `src/data/`.
+
+---
+
+## Etapa 0 — Prototipos visuales para validar
+
+**Por qué va primero.** Las decisiones de las etapas 1–6 dependen de cómo se siente la
+app en la mesa real: la orientación de la tablet, el tamaño de las fichas, si el panel
+va abajo o al costado, cuántos toques tolera un turno enemigo. Equivocarse ahí después
+de construir el modelo de estado cuesta mucho. Un prototipo cuesta poco y se tira.
+
+### Formato
+
+Los prototipos son **pantallas React dentro del mismo repo**, en `src/prototipos/`, que
+se abren con `?proto=<nombre>`.
+
+- Usan **datos falsos fijos**: una partida congelada en ronda 2 con ~6 unidades por bando.
+  No tienen lógica real ni persistencia.
+- Pueden reutilizar los componentes SVG del tablero cuando convenga, pero **no los
+  modifican**.
+- Se prueban en la tablet real con `npm run dev -- --host`, entrando desde la tablet a la
+  IP local del computador.
+- Al terminar la etapa se borran. Solo quedan las decisiones, en este documento.
+
+Así se prueba en la pantalla, la mano y la distancia reales, que es lo que se quiere
+validar. Un mockup estático en el computador no sirve para eso.
+
+Las pruebas las haces tú a mano. No se agregan frameworks de testing.
+
+Disponibles hoy (`npm run dev`):
+
+- `?proto`: índice de prototipos.
+- `?proto=calibracion`: calibración de tamaño físico.
+- `?proto=mapa`: P1. El botón ⚙ abre los controles del prototipo: variante, estilo de
+  ficha, situación, rol, rejilla, zona tocable, panel, imán, ajuste fino, marco y
+  métricas de escala.
+
+### Prototipos
+
+Cada uno responde preguntas concretas. Las preguntas son las que deben quedar
+contestadas antes de pasar a la etapa 1.
+
+**P1 · Mapa en modo juego**
+Mapa a pantalla completa visto desde tu lado. Fichas con iniciales y color por bando,
+zoom y paneo con dos dedos, y una barra de fase mínima.
+
+Variantes a comparar (ver "Cuánto mapa cabe" más abajo):
+- tablet vertical con panel inferior, tablet horizontal con panel lateral, y tablet
+  horizontal con el mapa girado;
+- ficha con iniciales, frente a ficha con número de miniaturas más nombre al seleccionar.
+
+Preguntas:
+- ¿Qué orientación es cómoda con la tablet apoyada en el borde de la mesa?
+- ¿Se puede tocar una ficha de 1 miniatura al primer intento sin hacer zoom?
+- ¿Se lee el mapa a distancia de brazo (~60 cm)?
+
+Agregado durante la validación (ver "Técnicas para el mapa" y las decisiones):
+- imán al mover y ajuste fino al soltar, porque soltar el dedo en la distancia justa
+  no era fácil;
+- ícono por tipo de unidad, detalle según el zoom, marca de personaje y leyenda, para
+  identificar las fichas;
+- botón de pantalla completa.
+
+**P2 · Mi turno, guiado por fase**
+La barra de fase muestra "Movimiento · faltan 3". Tocas una unidad y aparecen sus
+acciones (mover, avanzar, quedarse). Al arrastrar se ve el fantasma de la posición
+anterior, el anillo de movimiento y las pulgadas recorridas. Hay un botón de deshacer.
+
+Preguntas:
+- ¿Las acciones van en una hoja inferior, en un menú radial junto a la ficha, o en un
+  panel lateral?
+- ¿Sirve el contador de unidades pendientes, o molesta?
+- ¿Basta deshacer la última acción, o hace falta un historial?
+
+**P3 · Turno enemigo, acción por acción**
+Una tarjeta grande por acción ("Guerreros Necrones avanzan hacia el objetivo central")
+con una flecha y la posición de destino en el mapa. Botones "Hecho" y "No cabe, lo
+ajusto". Si la acción necesita dado, se tira en la misma tarjeta.
+
+Preguntas:
+- ¿Se entiende cada acción sin leer la justificación?
+- ¿Cuánto tarda un turno de movimiento de 6 unidades? Meta: menos de 3 minutos.
+- ¿La tarjeta tapa demasiado mapa?
+
+**P4 · Resolución de ataques enemigos**
+"Inmortales disparan a tus Intercesores": la app tira impactos y heridas y te pide
+solo tus salvaciones. Se comparan dos modos: la app tira todo, o tú tiras los dados
+físicos e ingresas los resultados.
+
+Preguntas:
+- ¿Prefieres dados digitales para el enemigo y físicos para ti?
+- ¿Qué parte de la secuencia de ataque necesitas ver, y cuál solo el resultado?
+
+**P5 · Preparar partida (asistente)**
+Pasos: escenario → tu lista (sale de lo marcado en Ejército) → fuerza enemiga → mapa
+→ despliegue.
+
+Preguntas:
+- ¿Cuántos pasos tolera antes de cansar?
+- ¿El despliegue enemigo lo hace la IA, o lo pones tú?
+
+**P6 · Consulta en plena partida**
+Panel que se abre encima del mapa con la ficha de la unidad seleccionada, sus
+estratagemas y la búsqueda de reglas. Se cierra sin perder el contexto.
+
+Preguntas:
+- ¿Panel lateral, hoja inferior o pantalla completa?
+- ¿Qué se consulta de verdad durante una partida? Ese contenido decide qué se muestra
+  primero.
+
+**P7 · Escenario PvE**
+Pantalla de presentación del escenario (objetivo, condiciones de victoria) y un evento
+de ronda ("Ronda 3: llegan refuerzos por el borde norte") con las fichas nuevas
+apareciendo en el mapa.
+
+Preguntas:
+- ¿Cómo debe aparecer un evento para no perderlo y que no interrumpa de más?
+- ¿Qué tiene que mostrar la presentación para que el escenario se entienda sin leer
+  reglas aparte?
+
+### Cómo se valida
+
+1. Una sesión en la mesa real por prototipo, o agrupados. Se juega una situación
+   concreta, no se mira la pantalla.
+2. Por cada pregunta se anota la decisión tomada en la sección **Decisiones de la
+   etapa 0**, al final de este documento.
+3. Si un prototipo no convence, se itera una vez. Si tampoco convence, se replantea esa
+   parte antes de construir.
+
+### Criterio de salida
+
+La etapa 0 termina cuando están decididos:
+
+- la orientación y la distribución de la pantalla de juego;
+- el patrón de acciones sobre una unidad (hoja, menú radial o panel);
+- cómo se presenta el turno enemigo;
+- el modo de dados para los ataques enemigos;
+- los pasos del asistente de preparación;
+- dónde vive la consulta de reglas y fichas.
+
+### Entorno de prueba mientras no hay tablet
+
+El dispositivo objetivo es una **tablet de 10"**, todavía sin modelo definido. Se toma
+como referencia **800 × 1280 px CSS (≈150 px por pulgada física)**, que es lo típico en
+Android de 10". Un iPad de 10,9" (820 × 1180) queda dentro del mismo margen.
+
+Mientras no llegue, cada dispositivo prueba una cosa distinta:
+
+| Dispositivo | Qué valida | Qué NO valida |
+|---|---|---|
+| MacBook M1 · Chrome DevTools, modo dispositivo personalizado de 800 × 1280 con toque emulado | Distribución, proporción del mapa, flujo | Tamaño físico, precisión del dedo |
+| MacBook M1 · página de calibración `?proto=calibracion` | Tamaño físico aproximado | Toque |
+| Celular | Precisión del dedo sobre fichas y botones, que son medidas físicas | La distribución, porque la pantalla es mucho más chica |
+
+**Calibración.** La pantalla del MacBook muestra los px CSS más grandes que una tablet
+(~128 frente a ~150 px por pulgada). La página de calibración dibuja un rectángulo del
+tamaño de una tarjeta bancaria (85,6 × 54 mm) a la densidad de la tablet. Se ajusta el
+zoom de Chrome (⌘ −, alrededor de 85–90 %) hasta que la tarjeta real calce con el
+rectángulo. Con eso el Mac muestra todo a su tamaño físico en la tablet.
+
+**Hallazgo con la Fire HD 8 (2026-12-07).** Se confirmó el devicePixelRatio de 1,33
+(~142 px CSS por pulgada). Las barras de Silk y de Android dejan la ventana en
+602 × 777 de un total de 601 × 962: se pierde ~20 % del alto. Con el panel fijo, el
+mapa vertical baja a ~8,5 px por pulgada. En Firefox 143 la ventana queda en 600 × 832
+(se pierde ~14 %), con el mismo devicePixelRatio. Por eso la pantalla completa (etapa 5,
+PWA) deja de ser un detalle y pasa a ser requisito, y el panel fijo se compara con
+uno flotante en P1.
+
+**Emulador de Android Studio (2026-12-10).** Con Android 16 en el Mac M1, Chrome deja
+trozos de pantalla sin repintar: franjas blancas, fondos de botones cortados en
+diagonal e íconos que desaparecen. Cambiar el renderer de OpenGL ES lo empeoró. Son
+fallas del puente gráfico del emulador, no de la app: en la Fire no aparecen. No se usa
+para validar lo visual.
+
+Cuando llegue la tablet se repite P1 y P3 en ella. Son los dos prototipos donde el
+tamaño y el toque deciden.
+
+### Técnicas para el mapa
+
+**Medidas en unidades físicas.** Los mínimos se fijan en milímetros y se convierten a
+px CSS con la densidad de referencia:
+
+- Zona tocable: ≥ 9 mm (~54 px CSS en la tablet de referencia).
+- Texto sobre el mapa: legible a ~60 cm, ≥ 14 px CSS.
+
+**Cuánto mapa cabe.** La mesa mide 44 × 60". Con la tablet de referencia:
+
+| Tablet | Mapa | Escala | Lectura |
+|---|---|---|---|
+| Vertical | Vertical, tu borde abajo | ~18 px/pulgada | Llena la pantalla y coincide con cómo estás sentado |
+| Horizontal | Vertical | ~12 px/pulgada | Fichas chicas; sobra espacio lateral para un panel |
+| Horizontal | Girado 90°, tu borde a la izquierda | ~16 px/pulgada | Buena escala, pero la orientación no coincide con la mesa |
+
+**Decidido en P1: tablet vertical**, con tu borde abajo. Las variantes horizontales
+quedan solo en el prototipo.
+
+**Cámara única.** Hay una sola transformación de mundo (pulgadas) a pantalla, que
+combina tres cosas: el giro según tu lado, el zoom y el paneo. Los eventos de toque
+pasan por la inversa. Así girar la vista o hacer zoom no toca la lógica, que sigue en
+pulgadas.
+
+**Capas.** El mapa se dibuja en capas, de abajo hacia arriba:
+1. Terreno, zonas y objetivos: estático y con poco contraste.
+2. Ayudas: anillos de movimiento, reglas y fantasmas.
+3. Fichas: colores saturados.
+4. Etiquetas.
+
+La interfaz (barras, hojas, botones) va en HTML fuera del SVG, con tamaño fijo.
+
+**Etiquetas a tamaño constante.** Nombres, distancias e iconos no escalan con el zoom
+del mapa: siempre miden lo mismo en pantalla. Hoy están en pulgadas (`font-size: 1.3px`)
+y se vuelven ilegibles al alejar.
+
+**Zona tocable más grande que la ficha.** Cada ficha tiene un círculo invisible de al
+menos 9 mm de diámetro, aunque se dibuje más chica. Si dos zonas se pisan, gana el
+centro más cercano. En un grupo apretado (un personaje adjunto) se abre un selector.
+
+**Doble codificación del bando.** El bando no se distingue solo por color: también por
+forma. Tus fichas son círculos y las enemigas, cuadrados redondeados. Funciona con
+daltonismo y con reflejos en la pantalla.
+
+**Identificación de fichas.**
+- **Ícono por tipo de unidad**, deducido de las palabras clave de la ficha de datos:
+  infantería, línea de batalla, vehículo, bípode, artillería, montada, enjambre,
+  monstruo. Son trazos SVG propios, sin glifos Unicode (la Fire no los tiene todos) ni
+  iconografía oficial.
+- **Detalle según el zoom:** con la mesa completa, solo el ícono; desde 16 px por
+  pulgada, las iniciales bajo la ficha; desde 30 px por pulgada, el nombre corto.
+- **Iniciales desambiguadas:** se ignoran palabras como "Escuadra", y si dos tipos de
+  unidad coinciden se agrega una letra (Ex / Er).
+- **Personajes:** borde dorado y una estrella chica sobre el borde de la ficha. El
+  dorado queda reservado para ellos; la selección usa el color del texto.
+- **Leyenda:** lista por bando con ícono, iniciales, nombre y miniaturas. Tocar una fila
+  selecciona la ficha y la hace destellar.
+- El estilo de ficha (ícono, iniciales, número o nombre) sigue abierto como opción.
+
+**Mostrar solo lo necesario.**
+- La rejilla aparece solo al arrastrar.
+- Las distancias, solo para la unidad seleccionada, junto al blanco y debajo de las
+  fichas. Si una etiqueta choca con otra o con una ficha, se aleja por la línea; si no
+  encuentra espacio, se omite y queda en el panel.
+- El anillo de movimiento cambia de color si el arrastre lo excede.
+
+**Arrastre sin taparse con el dedo.** Mientras arrastras, la ficha se dibuja un poco
+por encima del punto de contacto. Queda a la vista el fantasma de la posición de
+origen, con una línea y las pulgadas recorridas.
+
+**Precisión del movimiento.** Con ~10–13 px por pulgada en la Fire, una pulgada mide
+menos que la yema del dedo. Basta con media pulgada de precisión.
+- **Imán:** el recorrido avanza de ½" en ½", con lo que se llega exacto al borde del
+  anillo de movimiento. Cerca de 1" de un enemigo, la ficha se pega al borde del rango
+  de enfrentamiento, que se dibuja punteado.
+- **Ajuste fino al soltar:** el movimiento queda pendiente, con una barra arriba del
+  mapa: ✕ · −½" · recorrido · +½" · ✓. Volver a arrastrar la misma ficha conserva el
+  origen. Tocar o arrastrar otra cosa confirma.
+- Se descartó el zoom automático al arrastrar: mueve el mapa bajo el dedo y en la Fire
+  costaría fluidez.
+
+**Mapa de gestos.** Se define antes de construir y no se cambia:
+
+| Gesto | Acción |
+|---|---|
+| Toque sobre una ficha | Seleccionar |
+| Arrastre sobre una ficha | Mover |
+| Dos dedos | Zoom y paneo |
+| Doble toque en vacío | Encuadrar la mesa completa |
+| Un dedo en vacío | Deseleccionar, sin paneo, para no mover la cámara por accidente |
+
+**Situaciones de prueba fijas.** Los prototipos cargan estas mismas situaciones cada
+vez, para comparar variantes:
+- un combate cuerpo a cuerpo apretado con personajes adjuntos;
+- 20 unidades en mesa;
+- una unidad de 1 miniatura junto a un objetivo.
+
+**Rendimiento del arrastre.** Durante el arrastre solo se mueve la ficha, con
+`requestAnimationFrame`. El estado de la partida se actualiza al soltar. Hoy cada
+`pointermove` reescribe el estado completo y recalcula el mapa.
+
+---
+
+## Etapa 1 — Arreglos inmediatos sobre la app actual
+
+Cambios acotados que no dependen del modelo nuevo y mejoran la mesa desde ya. Aplican
+lo decidido en la etapa 0 donde corresponda.
+
+- Corregir el `aspect-ratio` de `.mesa` para que calce con el `viewBox` 44 × 60.
+- Girar la vista para que tu zona de despliegue quede siempre abajo.
+- Subir los botones a un mínimo de ~44px y la letra de controles a ≥14px.
+- Fichas con iniciales.
+- Guardar en `localStorage` el estado del Táctico: plan pegado, competencia, acciones
+  aplicadas y corpus enviado.
+- Sacar el editor de terreno a `?editor`.
+- Cambiar `confirm()` por un diálogo propio.
+
+**Hecho cuando:** una partida actual se juega en la tablet sin hacer zoom en el
+navegador y sin perder el plan del Táctico al cambiar de app.
+
+## Etapa 2 — Modelo único de `Partida`
+
+Un solo objeto con `useReducer`, persistencia versionada e historial para deshacer.
+
+- **Preparación:** escenario, lista propia, fuerza enemiga, mapa.
+- **Juego:** ronda, fase, turno, PV/PM, unidades en mesa, bitácora.
+
+Reemplaza a `EstadoTablero`, al estado de `PartidaTracker`, al estado de disposición y
+a la selección de ejército en `App.tsx`. Las unidades activas de Ejército alimentan el
+despliegue.
+
+**Hecho cuando:** ronda, PV y PM existen en un solo lugar, y deshacer revierte la
+última acción en cualquier fase.
+
+## Etapa 3 — Modo Jugar
+
+Construye las pantallas validadas en P1–P4 y P6 sobre el modelo de la etapa 2:
+
+- barra de fase que dice qué toca y cuántas unidades faltan;
+- acciones contextuales al tocar una unidad propia;
+- turno enemigo acción por acción, con flecha y destino en el mapa;
+- resolución de ataques enemigos según el modo de dados elegido;
+- reacciones del enemigo en tu turno (salvaciones, estratagemas defensivas);
+- consulta de fichas y reglas encima del mapa.
+
+La navegación pasa a tres modos: **Preparar**, **Jugar** y **Consultar**. Las
+subpestañas actuales desaparecen o quedan dentro de Consultar.
+
+**Hecho cuando:** una partida completa de 5 rondas se juega sin salir del modo Jugar.
+
+## Etapa 4 — Oponente intercambiable y motor determinista
+
+Una interfaz `Oponente` con `planificar(informe, fase) → Plan`, que produce el mismo
+`Plan` que ya valida `ia/validarPlan.ts`. Tiene tres implementaciones:
+
+1. **Motor determinista local** (por defecto). Las directivas D6 de
+   `src/data/ia/necrones.ts`, resueltas con la geometría del motor. Es instantáneo,
+   funciona sin conexión y vale para cualquier facción con `rolIA`.
+2. **LLM vía Worker** (opcional). Un toque, sin cambiar de app. Encaja como
+   "comandante" que da la intención de la ronda, mientras el motor ejecuta.
+3. **Copiar/pegar**, como respaldo.
+
+Además cubre las fases de mando (PM y estratagemas) y de combate.
+
+**Hecho cuando:** el turno enemigo completo sale con un toque y sin conexión.
+
+## Etapa 5 — PWA
+
+- Manifest e instalación en pantalla de inicio, a pantalla completa.
+- Service worker para funcionar sin conexión.
+- Fuentes servidas desde el propio sitio, no desde Google Fonts.
+- Wake Lock para que la pantalla no se apague durante la partida.
+- Carga diferida real de `corpusNavegador` (hoy se importa de forma estática).
+
+**Hecho cuando:** la app se abre y se juega en modo avión.
+
+## Etapa 6 — Escenarios y primer PvE
+
+Un tipo `Escenario`, como dato, con:
+
+- mapa y zonas;
+- fuerzas enemigas iniciales y refuerzos por ronda;
+- eventos que se disparan por ronda o por condición;
+- condiciones de victoria y derrota;
+- perfil de comportamiento por unidad ("horda", "guardián", "jefe"), que consume el
+  motor determinista.
+
+La partida estándar con primaria y secundarias pasa a ser un escenario más. Se entrega
+un primer escenario PvE corto, de 3 rondas, para probar el formato.
+
+**Hecho cuando:** se agrega un escenario nuevo solo con un archivo de datos, sin tocar
+componentes.
+
+---
+
+## Dependencias
+
+```
+0 Prototipos ──► 1 Arreglos inmediatos
+      │
+      └────────► 2 Modelo Partida ──► 3 Modo Jugar ──► 6 Escenarios / PvE
+                        │                   ▲
+                        └──► 4 Oponente ────┘
+5 PWA: independiente, en cualquier momento después de la etapa 1
+```
+
+La etapa 1 puede empezar apenas la etapa 0 decida la orientación (P1), sin esperar al
+resto de los prototipos.
+
+---
+
+## Decisiones de la etapa 0
+
+*(Se completa durante la validación.)*
+
+| Prototipo | Pregunta | Decisión | Fecha |
+|---|---|---|---|
+| P1 | Orientación de la tablet | Vertical, con tu borde abajo | 2026-12-11 |
+| P1 | Tamaño y contenido de las fichas | Abierto: se mantienen las cuatro opciones (ícono, iniciales, número, nombre) hasta probar en la mesa. No bloquea la etapa 1 | 2026-12-11 |
+| P1 | Precisión del toque y fluidez del arrastre | Validadas en Fire HD 8 (Firefox 143), el peor caso: toque al primer intento y arrastre fluido. Se mantienen hit test en pantalla, ficha elevada 44 px y arrastre limitado por rAF | 2026-12-08 |
+| P1 | Lectura del mapa (fotos en `docs/tablet_tests/`) | Distancias junto al objetivo y bajo las fichas; sin nombre flotante de la seleccionada; iniciales desambiguadas; íconos SVG en vez de glifos | 2026-12-08 |
+| P1 | Pantalla completa | Sí, botón en la barra; en la etapa 5 pasa a ser la PWA instalada | 2026-12-11 |
+| P1 | Panel fijo o flotante | Flotante: aparece sobre el mapa solo con una ficha seleccionada. No hace falta tenerlo abierto mientras se juega | 2026-12-11 |
+| P1 | Precisión del movimiento | Imán de ½" y de 1" al enemigo, más ajuste fino al soltar (±½" y confirmar). Precisión suficiente: ½" | 2026-12-10 |
+| P1 | Identificación de fichas | Ícono por tipo deducido de las palabras clave, detalle según el zoom, marca de personaje en dorado, selección en el color del texto y leyenda por bando | 2026-12-11 |
+| P1 | Emulador de Android Studio | Descartado para validar lo visual: fallas de repintado propias del emulador | 2026-12-10 |
+| P2 | Patrón de acciones sobre una unidad | | |
+| P3 | Presentación del turno enemigo | | |
+| P4 | Modo de dados para ataques enemigos | | |
+| P5 | Pasos del asistente | | |
+| P6 | Ubicación de la consulta | | |
+| P7 | Presentación de eventos PvE | | |
