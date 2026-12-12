@@ -1,0 +1,251 @@
+/* ─── P2 · Tu turno, guiado por fase ─────────────────────────────────────── */
+
+.contador,
+.contadorListo {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #fff;
+  background: #2f6fb5;
+  border: none;
+  border-radius: 999px;
+}
+
+.contadorListo {
+  background: #2f8c5a;
+}
+
+.terminar {
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--text);
+  border: none;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+}
+
+.terminar:disabled {
+  opacity: 0.4;
+}
+
+/* Variante A: acciones en la hoja inferior */
+.acciones {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.accion {
+  min-height: 56px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+.accion:disabled {
+  opacity: 1;
+}
+
+.accionElegida {
+  color: #fff;
+  background: #2f6fb5;
+  border-color: #2f6fb5;
+}
+
+/* Variante B: botones en abanico alrededor de la ficha */
+.radial {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 64px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+  border: 2px solid #2f6fb5;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+/* Variante C: avanzar aparece en la barra de ajuste al pasarse del anillo */
+.avanzarEnBarra {
+  min-height: 52px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: #b26b1a;
+  border: none;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+}
+
+.ayuda {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.enlace {
+  display: inline-block;
+  margin-left: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* Historial */
+.paso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  border-bottom: var(--border);
+  font-size: 14px;
+}
+
+.pasoTexto {
+  flex: 1;
+}
+
+.volver {
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* Resumen al terminar la fase */
+.resumen {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 6;
+  padding: 16px;
+  font-size: 15px;
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+}
+
+.resumen ul {
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resumen li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: var(--border);
+}
+
+.resumen p {
+  color: var(--text-secondary);
+}
+
+.resumenBotones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Diálogo del D6 */
+.fondoDialogo {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.dialogo {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: min(420px, calc(100% - 32px));
+  padding: 20px;
+  font-size: 15px;
+  background: var(--bg);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.dialogo strong {
+  font-size: 18px;
+}
+
+.dialogo p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.tirar {
+  min-height: 60px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  background: #2f6fb5;
+  border: none;
+  border-radius: var(--radius-md);
+}
+
+.o {
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.caras {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.cara {
+  min-height: 52px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+.dadoGrande {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  font-size: 56px;
+  font-weight: 800;
+  color: #fff;
+  background: #2f6fb5;
+  border-radius: 18px;
+}

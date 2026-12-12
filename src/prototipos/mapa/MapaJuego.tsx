@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { Punto, Rol, UnidadEnMesa } from '../../types/tablero'
 import { MESA_ALTO, MESA_ANCHO } from '../../types/tablero'
 import type { LayoutMesa } from '../../data/tablero/layouts'
 import { terrenoDePiezas } from '../../data/tablero/footprints'
-import { distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../../engine/geometria'
+import { controlObjetivo, distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../../engine/geometria'
+import { heridasMaximas, heridasTotales } from '../../engine/heridas'
 import { resolverUnidad } from '../../engine/informe'
 import type { Asiento, Camara } from './camara'
 import {
@@ -59,6 +60,22 @@ interface Props {
   onSeleccionar: (id: string | null) => void
   onMover: (id: string, pos: Punto) => void
   onEscala: (pxPorPulgada: number) => void
+
+  // ── Opcionales del P2 (turno guiado); el P1 no los usa ──
+  /** Fichas que se pueden seleccionar pero no arrastrar. */
+  bloqueadas?: Set<string>
+  /** Fichas que ya actuaron en la fase: se dibujan apagadas. */
+  atenuadas?: Set<string>
+  /** Movimiento máximo según la acción elegida (p. ej. avanzar suma el D6). */
+  movimientoDe?: (id: string) => number
+  /** Contenido extra en la barra de ajuste fino, antes de confirmar. */
+  extraAjuste?: (p: { id: string; recorrido: number; mov: number }) => ReactNode
+  /** Contenido HTML sobre la ficha seleccionada (menú radial), sin arrastre en curso. */
+  sobreSeleccion?: (p: { id: string; centro: Punto; radioPx: number; ancho: number; alto: number }) => ReactNode
+  /** Colorea cada objetivo según quién lo controla y muestra la suma de OC. */
+  mostrarControl?: boolean
+  /** Arco de heridas restantes alrededor de las fichas dañadas. */
+  mostrarHeridas?: boolean
 }
 
 const COLOR_BANDO = { propio: '#2f6fb5', oponente: '#b23a3a' } as const
@@ -135,7 +152,17 @@ export function MapaJuego(props: Props) {
     onSeleccionar,
     onMover,
     onEscala,
+    bloqueadas,
+    atenuadas,
+    movimientoDe,
+    extraAjuste,
+    sobreSeleccion,
+    mostrarControl = false,
+    mostrarHeridas = false,
   } = props
+
+  const movDe = (u: UnidadEnMesa) =>
+    movimientoDe ? movimientoDe(u.instanciaId) : movimiento(resolverUnidad(u)?.stats.MOV ?? '0')
 
   const contRef = useRef<HTMLDivElement>(null)
   const [tam, setTam] = useState({ ancho: 0, alto: 0 })
@@ -244,7 +271,7 @@ export function MapaJuego(props: Props) {
       x: origen.x + ((bruto.x - origen.x) * dq) / d,
       y: origen.y + ((bruto.y - origen.y) * dq) / d,
     })
-    const mov = movimiento(resolverUnidad(u)?.stats.MOV ?? '0')
+    const mov = movDe(u)
     return { pos, marca: dq > 0 && dq === mov ? { tipo: 'maximo' } : null }
   }
 
@@ -373,7 +400,7 @@ export function MapaJuego(props: Props) {
       return
     }
 
-    if (g.tipo === 'toque' && g.pointerId === e.pointerId && g.unidadId) {
+    if (g.tipo === 'toque' && g.pointerId === e.pointerId && g.unidadId && !bloqueadas?.has(g.unidadId)) {
       if (Math.hypot(p.x - g.inicio.x, p.y - g.inicio.y) < UMBRAL_ARRASTRE) return
       const u = vivas.find(x => x.instanciaId === g.unidadId)!
       const c = aplicar(matriz, u.pos)
@@ -499,7 +526,7 @@ export function MapaJuego(props: Props) {
   /** Movimiento en curso: el arrastre o, al soltar, el pendiente de confirmar. */
   const ayuda = arrastre ?? pendiente
   const arrastrada = ayuda ? enMesa.find(u => u.instanciaId === ayuda.id) ?? null : null
-  const movArrastre = arrastrada ? movimiento(resolverUnidad(arrastrada)?.stats.MOV ?? '0') : 0
+  const movArrastre = arrastrada ? movDe(arrastrada) : 0
   const recorrido = ayuda ? Math.round(distanciaEntrePuntos(ayuda.origen, ayuda.pos) * 10) / 10 : 0
   const excede = ayuda != null && recorrido > movArrastre
   const marca = arrastre?.marca ?? null
@@ -664,6 +691,7 @@ export function MapaJuego(props: Props) {
             u.bando === 'propio' ? (
               <circle
                 key={u.instanciaId}
+                opacity={atenuadas?.has(u.instanciaId) ? 0.4 : 1}
                 cx={u.pos.x}
                 cy={u.pos.y}
                 r={u.radio}
@@ -674,6 +702,7 @@ export function MapaJuego(props: Props) {
             ) : (
               <rect
                 key={u.instanciaId}
+                opacity={atenuadas?.has(u.instanciaId) ? 0.4 : 1}
                 x={u.pos.x - u.radio * 0.89}
                 y={u.pos.y - u.radio * 0.89}
                 width={u.radio * 1.78}
@@ -691,9 +720,21 @@ export function MapaJuego(props: Props) {
         <g>
           {layout.objetivos.map(o => {
             const c = s(o.pos)
+            const ctrl = mostrarControl
+              ? controlObjetivo(o, enMesa, u => (resolverUnidad(u)?.stats.OC ?? 0) * u.miniaturas)
+              : null
+            const claseObj =
+              ctrl?.controlaA === 'propio'
+                ? styles.objetivoPropio
+                : ctrl?.controlaA === 'oponente'
+                  ? styles.objetivoEnemigo
+                  : styles.objetivo
             return (
               <g key={o.id}>
-                <circle cx={c.x} cy={c.y} r={11} className={styles.objetivo} />
+                {ctrl && (ctrl.propio > 0 || ctrl.oponente > 0) && (
+                  <Pastilla x={c.x} y={c.y + 25} texto={`${ctrl.propio} – ${ctrl.oponente}`} />
+                )}
+                <circle cx={c.x} cy={c.y} r={11} className={claseObj} />
                 <text x={c.x} y={c.y} className={styles.objetivoIcono}>
                   {o.tipo === 'central' ? '✚' : o.tipo === 'local' ? '⌂' : '◆'}
                 </text>
@@ -732,9 +773,33 @@ export function MapaJuego(props: Props) {
                   : estiloFicha === 'icono' && camara.escala >= ZOOM_INICIALES
                     ? et.ini
                     : null
+            const herida = (() => {
+              if (!mostrarHeridas) return null
+              const her = resolverUnidad(u)?.stats.HER ?? 1
+              const max = heridasMaximas(u, her)
+              const frac = max > 0 ? heridasTotales(u, her) / max : 1
+              return frac < 1 ? frac : null
+            })()
             return (
-              <g key={u.instanciaId}>
+              <g key={u.instanciaId} opacity={atenuadas?.has(u.instanciaId) ? 0.55 : 1}>
                 {sel && <circle cx={c.x} cy={c.y} r={rs + 6} className={styles.halo} />}
+                {herida != null && (() => {
+                  // Vida restante como arco desde las 12, en sentido horario.
+                  const r = rs + (sel ? 11 : 4)
+                  const largo = 2 * Math.PI * r
+                  return (
+                    <g transform={`rotate(-90 ${c.x} ${c.y})`}>
+                      <circle cx={c.x} cy={c.y} r={r} className={styles.heridaPista} />
+                      <circle
+                        cx={c.x}
+                        cy={c.y}
+                        r={r}
+                        className={herida > 0.5 ? styles.heridaAlta : herida > 0.25 ? styles.heridaMedia : styles.heridaBaja}
+                        strokeDasharray={`${largo * herida} ${largo}`}
+                      />
+                    </g>
+                  )
+                })()}
                 {destacar?.id === u.instanciaId && (
                   <circle key={destacar.n} cx={c.x} cy={c.y} r={rs + 10} className={styles.destello} />
                 )}
@@ -831,9 +896,26 @@ export function MapaJuego(props: Props) {
           <button className={styles.botonAjuste} onClick={() => pasoFino(1)} aria-label="Media pulgada más">
             +½"
           </button>
+          {extraAjuste?.({ id: pendiente.id, recorrido, mov: movArrastre })}
           <button className={styles.botonConfirmar} onClick={confirmarPendiente} aria-label="Confirmar movimiento">
             <IconoAjuste d="M5 12.5l4.5 4.5L19 7.5" />
           </button>
+        </div>
+      )}
+
+      {sobreSeleccion && unidadSel && !arrastre && !pendiente && !selector && (
+        <div
+          className={styles.capaSobre}
+          onPointerDown={e => e.stopPropagation()}
+          onPointerUp={e => e.stopPropagation()}
+        >
+          {sobreSeleccion({
+            id: unidadSel.instanciaId,
+            centro: s(unidadSel.pos),
+            radioPx: unidadSel.radio * camara.escala,
+            ancho: tam.ancho,
+            alto: tam.alto,
+          })}
         </div>
       )}
 

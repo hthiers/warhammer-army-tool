@@ -439,7 +439,9 @@ resto de los prototipos.
 | P1 | Precisión del movimiento | Imán de ½" y de 1" al enemigo, más ajuste fino al soltar (±½" y confirmar). Precisión suficiente: ½" | 2026-12-10 |
 | P1 | Identificación de fichas | Ícono por tipo deducido de las palabras clave, detalle según el zoom, marca de personaje en dorado, selección en el color del texto y leyenda por bando | 2026-12-11 |
 | P1 | Emulador de Android Studio | Descartado para validar lo visual: fallas de repintado propias del emulador | 2026-12-10 |
-| P2 | Patrón de acciones sobre una unidad | | |
+| P2 | Patrón de acciones sobre una unidad | Radial (B): dos botones en abanico sobre la ficha, Avanzar +D6 y Quieta. Sin botón Mover: arrastrar ya es mover. Retirarse y Carga irían en el mismo abanico | 2026-12-12 |
+| P2 | Contador de pendientes | Sí: «faltan N» en la barra; al tocarlo lleva a la siguiente unidad pendiente | 2026-12-12 |
+| P2 | Deshacer: última acción o historial | Basta deshacer la última acción; no hace falta historial | 2026-12-12 |
 | P3 | Presentación del turno enemigo | | |
 | P4 | Modo de dados para ataques enemigos | | |
 | P5 | Pasos del asistente | | |

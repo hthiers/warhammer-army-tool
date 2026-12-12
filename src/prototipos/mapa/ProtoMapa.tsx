@@ -87,9 +87,9 @@ function situacionParaRol(unidades: UnidadEnMesa[], rol: Rol): UnidadEnMesa[] {
 /** API de pantalla completa, con el prefijo que aún usan algunos navegadores. */
 const raiz = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }
 const doc = document as Document & { webkitExitFullscreen?: () => void; webkitFullscreenElement?: Element }
-const puedePantallaCompleta = !!(raiz.requestFullscreen || raiz.webkitRequestFullscreen)
+export const puedePantallaCompleta = !!(raiz.requestFullscreen || raiz.webkitRequestFullscreen)
 
-function alternarPantallaCompleta() {
+export function alternarPantallaCompleta() {
   if (doc.fullscreenElement || doc.webkitFullscreenElement) {
     if (doc.exitFullscreen) doc.exitFullscreen()
     else doc.webkitExitFullscreen?.()
@@ -466,7 +466,7 @@ function Leyenda(props: {
   )
 }
 
-function Icono({ d }: { d: string }) {
+export function Icono({ d }: { d: string }) {
   return (
     <svg
       className={styles.icono}
@@ -483,7 +483,7 @@ function Icono({ d }: { d: string }) {
   )
 }
 
-function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
+export function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
   return (
     <label className={styles.campo}>
       <span>{etiqueta}</span>
@@ -492,7 +492,7 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }
   )
 }
 
-function PanelUnidad({
+export function PanelUnidad({
   unidad,
   unidades,
   terreno,

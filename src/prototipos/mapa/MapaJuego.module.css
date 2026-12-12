@@ -143,6 +143,47 @@
   stroke-width: 2;
 }
 
+.objetivoPropio,
+.objetivoEnemigo {
+  fill: #2f6fb5;
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+
+.objetivoEnemigo {
+  fill: #b23a3a;
+}
+
+.heridaPista {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.28);
+  stroke-width: 4;
+}
+
+.heridaAlta,
+.heridaMedia,
+.heridaBaja {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.heridaAlta { stroke: #3fae6a; }
+.heridaMedia { stroke: #e0a020; }
+.heridaBaja { stroke: #e04848; }
+
+/* Capa para el menú sobre la ficha: no bloquea el mapa salvo en sus botones. */
+.capaSobre {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.capaSobre > * {
+  pointer-events: auto;
+}
+
 .objetivoIcono {
   fill: #fff;
   font-size: 13px;

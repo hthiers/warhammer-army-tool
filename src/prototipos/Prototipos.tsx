@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Calibracion } from './calibracion/Calibracion'
 import { ProtoMapa } from './mapa/ProtoMapa'
+import { ProtoTurno } from './mapa/ProtoTurno'
 import styles from './Prototipos.module.css'
 
 // ─── Prototipos de la etapa 0 ─────────────────────────────────────────────────
@@ -19,6 +20,11 @@ const PROTOTIPOS = [
     titulo: 'P1 · Mapa en modo juego',
     desc: 'Orientación, tamaño y estilo de fichas, gestos y zona tocable.',
   },
+  {
+    id: 'turno',
+    titulo: 'P2 · Tu turno, guiado por fase',
+    desc: 'Movimiento con contador de pendientes, tres formas de elegir acciones y deshacer.',
+  },
 ]
 
 export function Prototipos({ nombre }: { nombre: string }) {
@@ -32,6 +38,7 @@ export function Prototipos({ nombre }: { nombre: string }) {
 
   if (nombre === 'calibracion') return <Calibracion />
   if (nombre === 'mapa') return <ProtoMapa />
+  if (nombre === 'turno') return <ProtoTurno />
 
   return (
     <div className={styles.indice}>
