@@ -13,7 +13,9 @@ import type {
   TipoObjetivo,
   UnidadEnMesa,
 } from '../../types/tablero'
-import { MARCAS_ESTADO, MESA_ALTO, MESA_ANCHO, NOMBRE_TIPO_OBJETIVO } from '../../types/tablero'
+import { MARCAS_ESTADO, MESA_ESTANDAR, NOMBRE_TIPO_OBJETIVO } from '../../types/tablero'
+import type { VistaMesa } from './vista'
+import { crearVista, giroPara } from './vista'
 import { FACCIONES, FACCIONES_MAP } from '../../data/facciones'
 import {
   aplicarLayout,
@@ -79,23 +81,20 @@ const NOMBRE_MARCA: Record<MarcaEstado, string> = {
   destruida: 'Destruida',
 }
 
-/** SVG crece hacia abajo; la mesa hacia arriba. */
-function aSvgY(y: number): number {
-  return MESA_ALTO - y
+interface Segmento {
+  clave: string
+  a: Punto
+  b: Punto
 }
 
-/** Abscisas y ordenadas interiores múltiplos de `paso`, sin pisar los bordes. */
-function lineasRejilla(paso: number): { verticales: number[]; horizontales: number[] } {
-  const verticales: number[] = []
-  for (let x = paso; x < MESA_ANCHO; x += paso) verticales.push(x)
-  const horizontales: number[] = []
-  for (let y = paso; y < MESA_ALTO; y += paso) horizontales.push(y)
-  return { verticales, horizontales }
+/** Líneas interiores de la rejilla cada `paso`, en coordenadas de mesa y sin pisar
+ *  los bordes. Las medidas vienen de la mesa, no de una constante. */
+function lineasRejilla(ancho: number, alto: number, paso: number): Segmento[] {
+  const lineas: Segmento[] = []
+  for (let x = paso; x < ancho; x += paso) lineas.push({ clave: `v${x}`, a: { x, y: 0 }, b: { x, y: alto } })
+  for (let y = paso; y < alto; y += paso) lineas.push({ clave: `h${y}`, a: { x: 0, y }, b: { x: ancho, y } })
+  return lineas
 }
-
-/** Rejilla en dos niveles: 1" para medir con precisión, 6" para no perderse. */
-const REJILLA_FINA = lineasRejilla(1)
-const REJILLA_GRUESA = lineasRejilla(6)
 
 function acotar(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v))
@@ -106,11 +105,35 @@ function obtenerNumeroLayoutTexto(a: PosturaId, b: PosturaId, diseno: DisenoId):
   return `${obtenerNumeroLayout(a, b)}-${diseno.toUpperCase()}`
 }
 
-function clientAMesa(svg: SVGSVGElement, clientX: number, clientY: number): Punto {
+function clientAMesa(svg: SVGSVGElement, vista: VistaMesa, clientX: number, clientY: number): Punto {
   const ctm = svg.getScreenCTM()
   if (!ctm) return { x: 0, y: 0 }
   const local = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse())
-  return { x: local.x, y: MESA_ALTO - local.y }
+  return vista.aMesa({ x: local.x, y: local.y })
+}
+
+function centroide(poligono: Punto[]): Punto {
+  return {
+    x: poligono.reduce((s, p) => s + p.x, 0) / poligono.length,
+    y: poligono.reduce((s, p) => s + p.y, 0) / poligono.length,
+  }
+}
+
+/** Segmento entre dos puntos de la mesa, dibujado en la vista. */
+function Linea(props: { vista: VistaMesa; a: Punto; b: Punto; className?: string }) {
+  const a = props.vista.aSvg(props.a)
+  const b = props.vista.aSvg(props.b)
+  return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={props.className} />
+}
+
+/** Lista de puntos para el atributo `points` de un polígono. */
+function puntosSvg(vista: VistaMesa, poligono: Punto[]): string {
+  return poligono
+    .map(p => {
+      const q = vista.aSvg(p)
+      return `${q.x},${q.y}`
+    })
+    .join(' ')
 }
 
 /** Desplazamiento en píxeles a partir del cual un toque cuenta como arrastre y no
@@ -170,6 +193,17 @@ export function Tablero2D() {
     guardarEstadoTablero(estado)
   }, [estado])
 
+  // Medidas de la mesa en juego. Hoy siempre la estándar; cuando las misiones traigan
+  // las suyas, este es el único punto que cambia.
+  const medidas = MESA_ESTANDAR
+  const vista = useMemo(
+    () => crearVista(medidas, giroPara(medidas, estado.rolPropio)),
+    [medidas, estado.rolPropio]
+  )
+  const sv = vista.aSvg
+  const rejillaFina = useMemo(() => lineasRejilla(medidas.ancho, medidas.alto, 1), [medidas])
+  const rejillaGruesa = useMemo(() => lineasRejilla(medidas.ancho, medidas.alto, 6), [medidas])
+
   const layout = obtenerLayoutMesa(posturaPropia, posturaOponente, diseno)
   const problemasComposicion = layout ? validarComposicion(layout.piezas) : []
   const terreno = useMemo(() => terrenoDePiezas(estado.piezas), [estado.piezas])
@@ -225,10 +259,10 @@ export function Tablero2D() {
     if (!arrastre.movido && recorrido < UMBRAL_ARRASTRE_PX) return
     arrastre.movido = true
 
-    const p = clientAMesa(svgRef.current, e.clientX, e.clientY)
+    const p = clientAMesa(svgRef.current, vista, e.clientX, e.clientY)
     const pos = {
-      x: Math.round(acotar(p.x, 0, MESA_ANCHO) * 10) / 10,
-      y: Math.round(acotar(p.y, 0, MESA_ALTO) * 10) / 10,
+      x: Math.round(acotar(p.x, 0, medidas.ancho) * 10) / 10,
+      y: Math.round(acotar(p.y, 0, medidas.alto) * 10) / 10,
     }
 
     if (arrastre.tipo === 'unidad') {
@@ -471,7 +505,8 @@ export function Tablero2D() {
           <svg
             ref={svgRef}
             className={styles.mesa}
-            viewBox={`0 0 ${MESA_ANCHO} ${MESA_ALTO}`}
+            viewBox={`0 0 ${vista.ancho} ${vista.alto}`}
+            style={{ aspectRatio: `${vista.ancho} / ${vista.alto}` }}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
@@ -483,33 +518,27 @@ export function Tablero2D() {
             <rect
               x={0}
               y={0}
-              width={MESA_ANCHO}
-              height={MESA_ALTO}
+              width={vista.ancho}
+              height={vista.alto}
               className={styles.borde}
               fill="none"
             />
 
             {/* Rejilla fina de 1" */}
-            {REJILLA_FINA.verticales.map(x => (
-              <line key={`f-v${x}`} x1={x} y1={0} x2={x} y2={MESA_ALTO} className={styles.rejillaFina} />
-            ))}
-            {REJILLA_FINA.horizontales.map(y => (
-              <line key={`f-h${y}`} x1={0} y1={y} x2={MESA_ANCHO} y2={y} className={styles.rejillaFina} />
+            {rejillaFina.map(l => (
+              <Linea key={`f-${l.clave}`} vista={vista} a={l.a} b={l.b} className={styles.rejillaFina} />
             ))}
 
             {/* Rejilla marcada de 6", encima para que domine visualmente */}
-            {REJILLA_GRUESA.verticales.map(x => (
-              <line key={`g-v${x}`} x1={x} y1={0} x2={x} y2={MESA_ALTO} className={styles.rejillaGruesa} />
-            ))}
-            {REJILLA_GRUESA.horizontales.map(y => (
-              <line key={`g-h${y}`} x1={0} y1={y} x2={MESA_ANCHO} y2={y} className={styles.rejillaGruesa} />
+            {rejillaGruesa.map(l => (
+              <Linea key={`g-${l.clave}`} vista={vista} a={l.a} b={l.b} className={styles.rejillaGruesa} />
             ))}
 
             {/* Zonas de despliegue */}
             {estado.zonas.map(z => (
               <polygon
                 key={z.rol}
-                points={z.poligono.map(p => `${p.x},${aSvgY(p.y)}`).join(' ')}
+                points={puntosSvg(vista, z.poligono)}
                 className={
                   z.rol === estado.rolPropio ? styles.zonaPropia : styles.zonaOponente
                 }
@@ -517,18 +546,16 @@ export function Tablero2D() {
             ))}
 
             {/* Líneas de centro */}
-            <line
-              x1={MESA_ANCHO / 2}
-              y1={0}
-              x2={MESA_ANCHO / 2}
-              y2={MESA_ALTO}
+            <Linea
+              vista={vista}
+              a={{ x: medidas.ancho / 2, y: 0 }}
+              b={{ x: medidas.ancho / 2, y: medidas.alto }}
               className={styles.lineaCentro}
             />
-            <line
-              x1={0}
-              y1={aSvgY(MESA_ALTO / 2)}
-              x2={MESA_ANCHO}
-              y2={aSvgY(MESA_ALTO / 2)}
+            <Linea
+              vista={vista}
+              a={{ x: 0, y: medidas.alto / 2 }}
+              b={{ x: medidas.ancho, y: medidas.alto / 2 }}
               className={styles.lineaCentro}
             />
 
@@ -540,14 +567,14 @@ export function Tablero2D() {
                 onPointerDown={e => iniciarArrastre(e, 'pieza', t.id)}
               >
                 <polygon
-                  points={t.poligono.map(p => `${p.x},${aSvgY(p.y)}`).join(' ')}
+                  points={puntosSvg(vista, t.poligono)}
                   className={`${t.bloqueaLdV ? styles.terrenoDenso : styles.terrenoLigero} ${
                     t.id === piezaSel ? styles.piezaSel : ''
                   }`}
                 />
                 <text
-                  x={t.poligono.reduce((s, p) => s + p.x, 0) / t.poligono.length}
-                  y={aSvgY(t.poligono.reduce((s, p) => s + p.y, 0) / t.poligono.length) + 0.5}
+                  x={sv(centroide(t.poligono)).x}
+                  y={sv(centroide(t.poligono)).y + 0.5}
                   className={styles.terrenoEtiqueta}
                 >
                   {t.id}
@@ -559,8 +586,8 @@ export function Tablero2D() {
             {controles.map(({ obj, control }) => (
               <g key={obj.id}>
                 <circle
-                  cx={obj.pos.x}
-                  cy={aSvgY(obj.pos.y)}
+                  cx={sv(obj.pos).x}
+                  cy={sv(obj.pos).y}
                   r={3}
                   className={
                     control.controlaA === 'propio'
@@ -571,13 +598,13 @@ export function Tablero2D() {
                   }
                 />
                 <circle
-                  cx={obj.pos.x}
-                  cy={aSvgY(obj.pos.y)}
+                  cx={sv(obj.pos).x}
+                  cy={sv(obj.pos).y}
                   r={1.4}
                   className={styles.objetivo}
                   onPointerDown={e => iniciarArrastre(e, 'objetivo', obj.id)}
                 />
-                <text x={obj.pos.x} y={aSvgY(obj.pos.y) + 0.55} className={styles.objetivoIcono}>
+                <text x={sv(obj.pos).x} y={sv(obj.pos).y + 0.55} className={styles.objetivoIcono}>
                   {ICONO_OBJETIVO[obj.tipo]}
                 </text>
               </g>
@@ -586,8 +613,8 @@ export function Tablero2D() {
             {/* Alcance de movimiento de la unidad seleccionada */}
             {unidadSel && perfilSel && (
               <circle
-                cx={unidadSel.pos.x}
-                cy={aSvgY(unidadSel.pos.y)}
+                cx={sv(unidadSel.pos).x}
+                cy={sv(unidadSel.pos).y}
                 r={movimiento(perfilSel.stats.MOV) + unidadSel.radio}
                 className={styles.anilloMovimiento}
               />
@@ -598,15 +625,15 @@ export function Tablero2D() {
               mediciones.map(m => (
                 <g key={m.id}>
                   <line
-                    x1={unidadSel.pos.x}
-                    y1={aSvgY(unidadSel.pos.y)}
-                    x2={m.pos.x}
-                    y2={aSvgY(m.pos.y)}
+                    x1={sv(unidadSel.pos).x}
+                    y1={sv(unidadSel.pos).y}
+                    x2={sv(m.pos).x}
+                    y2={sv(m.pos).y}
                     className={m.ldv ? styles.medicionLdv : styles.medicionSinLdv}
                   />
                   <text
-                    x={(unidadSel.pos.x + m.pos.x) / 2}
-                    y={aSvgY((unidadSel.pos.y + m.pos.y) / 2)}
+                    x={(sv(unidadSel.pos).x + sv(m.pos).x) / 2}
+                    y={(sv(unidadSel.pos).y + sv(m.pos).y) / 2}
                     className={styles.etiquetaMedicion}
                   >
                     {m.pulgadas}&quot;
@@ -632,8 +659,8 @@ export function Tablero2D() {
                   onPointerDown={e => iniciarArrastre(e, 'unidad', u.instanciaId)}
                 >
                   <circle
-                    cx={u.pos.x}
-                    cy={aSvgY(u.pos.y)}
+                    cx={sv(u.pos).x}
+                    cy={sv(u.pos).y}
                     r={u.radio}
                     fill={perfil?.color ?? '#888'}
                     className={
@@ -646,19 +673,19 @@ export function Tablero2D() {
                   />
                   {!destruida && fraccion < 1 && (
                     <circle
-                      cx={u.pos.x}
-                      cy={aSvgY(u.pos.y)}
+                      cx={sv(u.pos).x}
+                      cy={sv(u.pos).y}
                       r={radioAnillo}
                       fill="none"
                       stroke={colorHeridas(fraccion)}
                       strokeWidth={0.5}
                       strokeLinecap="round"
                       strokeDasharray={`${fraccion * perimetro} ${perimetro}`}
-                      transform={`rotate(-90 ${u.pos.x} ${aSvgY(u.pos.y)})`}
+                      transform={`rotate(-90 ${sv(u.pos).x} ${sv(u.pos).y})`}
                       className={styles.anilloHeridas}
                     />
                   )}
-                  <text x={u.pos.x} y={aSvgY(u.pos.y) + 0.6} className={styles.fichaTexto}>
+                  <text x={sv(u.pos).x} y={sv(u.pos).y + 0.6} className={styles.fichaTexto}>
                     {u.miniaturas}
                   </text>
                 </g>

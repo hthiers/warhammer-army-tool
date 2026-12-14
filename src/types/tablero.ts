@@ -23,8 +23,19 @@ export interface Punto {
   y: Pulgadas
 }
 
-export const MESA_ANCHO: Pulgadas = 44
-export const MESA_ALTO: Pulgadas = 60
+/** Medidas de una mesa en su orientación oficial: los bordes de despliegue son los
+ *  de `ancho`. Cada misión puede traer las suyas. */
+export interface MedidasMesa {
+  ancho: Pulgadas
+  alto: Pulgadas
+}
+
+/** Mesa de una partida estándar. Los layouts oficiales y su terreno están hechos para
+ *  ella, por eso `MESA_ANCHO`/`MESA_ALTO` siguen como constantes en esos datos. */
+export const MESA_ESTANDAR: MedidasMesa = { ancho: 44, alto: 60 }
+
+export const MESA_ANCHO: Pulgadas = MESA_ESTANDAR.ancho
+export const MESA_ALTO: Pulgadas = MESA_ESTANDAR.alto
 
 /** Bordes de despliegue por rol, en la orientación oficial. */
 export const BORDE_DE_ROL: Record<Rol, 'inferior' | 'superior'> = {

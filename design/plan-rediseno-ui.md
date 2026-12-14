@@ -1,6 +1,7 @@
 # Rediseño de la UI para jugar en tablet contra la IA — Plan
 
-> Estado: etapa 0 cerrada (2026-12-14) con P1–P3; sigue la etapa 1.
+> Estado: etapa 0 cerrada (2026-12-14) con P1–P3. Etapas 1–3 replanteadas el
+> 2026-12-14: la app nueva reemplaza a la actual en vez de parcharla. Sigue la etapa 1.
 > Creado: 2026-12-01
 >
 > Complementa a `design/plan-implementacion.md`, que describe el motor (geometría,
@@ -13,6 +14,11 @@ Un jugador en la mesa, con una tablet, juega contra la IA pensando **solo en sus
 unidades**. La app conduce la partida: dice qué toca, ejecuta el turno enemigo acción
 por acción y resuelve sus tiradas. Más adelante, la misma app corre **escenarios PvE**
 que se agregan como datos.
+
+**La app es solo para jugar contra la IA.** Al abrirla vas directo a preparar o
+continuar una partida. No hay pestañas de Ejército ni de Partida: fichas, estratagemas,
+reglas y dados se usan desde el tablero, cuando hacen falta. Las partidas entre dos
+personas no son objetivo por ahora (decidido el 2026-12-14).
 
 ## Diagnóstico (resumen de la revisión)
 
@@ -182,7 +188,7 @@ cubierto. Los cuatro prototipos restantes casi no tocan el mapa y se resuelven c
 se construyan sus pantallas, con el mapa real debajo:
 
 - P4 (dados de ataques enemigos) y P6 (consulta en plena partida): etapa 3.
-- P5 (asistente de preparación): etapa 3, en el modo Preparar.
+- P5 (asistente de preparación): etapa 2, Inicio y Preparar.
 - P7 (eventos PvE): etapa 6.
 
 Sus preguntas siguen vigentes y se responden en esas etapas.
@@ -327,54 +333,79 @@ vez, para comparar variantes:
 
 ---
 
-## Etapa 1 — Arreglos inmediatos sobre la app actual
+## La app actual mientras tanto
 
-Cambios acotados que no dependen del modelo nuevo y mejoran la mesa desde ya. Aplican
-lo decidido en la etapa 0 donde corresponda.
+La interfaz actual (Ejército/Partida, subpestañas, modales de dados, árbitro y panel de
+la IA) no se sigue parchando: se reemplaza. Mientras la nueva no cubra lo que se usa,
+la actual queda en `?clasico`, sin cambios, para no perder nada que funcione hoy. Se
+borra al terminar la etapa 3.
 
-- Corregir el `aspect-ratio` de `.mesa` para que calce con el `viewBox` 44 × 60.
-- Girar la vista para que tu zona de despliegue quede siempre abajo.
-- Subir los botones a un mínimo de ~44px y la letra de controles a ≥14px.
-- Fichas con iniciales.
-- Guardar en `localStorage` el estado del Táctico: plan pegado, competencia, acciones
-  aplicadas y corpus enviado.
-- Sacar el editor de terreno a `?editor`.
-- Cambiar `confirm()` por un diálogo propio.
+Lo que la etapa 1 original pedía sobre la app actual se resuelve así:
 
-**Hecho cuando:** una partida actual se juega en la tablet sin hacer zoom en el
-navegador y sin perder el plan del Táctico al cambiar de app.
+| Antes (etapa 1 original) | Ahora |
+|---|---|
+| Proporción del mapa según la mesa y tu borde abajo | Hecho en `src/components/Tablero/vista.ts` y `MedidasMesa`; lo reusa el mapa nuevo |
+| Botones ≥44 px y letra de controles ≥14 px | Norma de la UI nueva desde el inicio |
+| Fichas como en P1 | Vienen con `MapaJuego`, que pasa del prototipo a la app |
+| Pantalla completa | Botón en Jugar, como en P1 |
+| Guardar el estado del Táctico | Parte del modelo `Partida` (etapa 1) |
+| Editor de terreno a `?editor` | Queda en `?clasico`; se separa solo si se sigue usando |
+| `confirm()` → diálogo propio | La UI nueva usa su propio diálogo desde el inicio |
 
-## Etapa 2 — Modelo único de `Partida`
+## Etapa 1 — Modelo único de `Partida`
 
 Un solo objeto con `useReducer`, persistencia versionada e historial para deshacer.
+Es nuevo y no reemplaza a los estados actuales: esos siguen sirviendo a `?clasico`
+hasta que se borre.
 
-- **Preparación:** escenario, lista propia, fuerza enemiga, mapa.
-- **Juego:** ronda, fase, turno, PV/PM, unidades en mesa, bitácora.
+- **Preparación:** misión o escenario, medidas de la mesa, tu lista, fuerza enemiga,
+  mapa y despliegue.
+- **Juego:** ronda, fase, turno, PV/PM, unidades en mesa, estado de cada unidad en la
+  fase (como en P2), bitácora.
+- **Oponente:** el plan en curso y en qué acción va, para que cerrar la app a mitad del
+  turno enemigo no lo pierda.
+- **Listas guardadas:** tus listas de ejército, aparte de la partida, para reusarlas.
 
-Reemplaza a `EstadoTablero`, al estado de `PartidaTracker`, al estado de disposición y
-a la selección de ejército en `App.tsx`. Las unidades activas de Ejército alimentan el
-despliegue.
+**Hecho cuando:** una partida se guarda y se recupera tal cual tras cerrar la app, y
+deshacer revierte la última acción.
 
-**Hecho cuando:** ronda, PV y PM existen en un solo lugar, y deshacer revierte la
-última acción en cualquier fase.
+## Etapa 2 — Inicio y Preparar
+
+La app abre en **Inicio**: «Continuar partida» (si hay una guardada) y «Nueva partida».
+Nueva partida lleva al asistente **Preparar** (las preguntas de P5 se responden aquí):
+
+1. **Tu ejército:** facción, destacamento y lista. Eliges una lista guardada o armas
+   una nueva marcando unidades; queda guardada para la próxima. Reemplaza a la pestaña
+   Ejército.
+2. **El enemigo:** facción y fuerza de la IA.
+3. **Misión:** misión o escenario, que trae las medidas de la mesa y el layout.
+4. **Despliegue:** terreno y zonas del layout; despliegas tus unidades en el mapa. El
+   despliegue enemigo lo propone la IA.
+
+Al terminar, entra directo a Jugar. `MapaJuego` sale de `src/prototipos/` y pasa a ser
+el mapa de la app.
+
+**Hecho cuando:** abres la app, preparas una partida y llegas al tablero con ambos
+ejércitos desplegados, sin pasar por la interfaz actual.
 
 ## Etapa 3 — Modo Jugar
 
-Construye las pantallas validadas en P1–P3 sobre el modelo de la etapa 2. P4, P5 y P6
-no se prototiparon aparte: sus preguntas (modo de dados, pasos del asistente, dónde
-vive la consulta) se responden aquí, probando sobre la pantalla real.
+Construye las pantallas validadas en P1–P3 sobre el modelo de la etapa 1. P4 y P6 no
+se prototiparon aparte: sus preguntas (modo de dados, dónde vive la consulta) se
+responden aquí, probando sobre la pantalla real.
 
 - barra de fase que dice qué toca y cuántas unidades faltan;
-- acciones contextuales al tocar una unidad propia;
-- turno enemigo acción por acción, con flecha y destino en el mapa;
+- acciones contextuales al tocar una unidad propia (radial de P2);
+- turno enemigo acción por acción, con flecha y destino en el mapa (P3). Mientras no
+  exista el motor de la etapa 4, el plan sale del Táctico actual por copiar/pegar,
+  guardado en la partida;
 - resolución de ataques enemigos según el modo de dados elegido;
 - reacciones del enemigo en tu turno (salvaciones, estratagemas defensivas);
-- consulta de fichas y reglas encima del mapa.
+- **Consultar** encima del mapa: ficha de la unidad, estratagemas, reglas y árbitro;
+- dados dentro de cada acción, más unos dados sueltos en el menú para el caso raro.
 
-La navegación pasa a tres modos: **Preparar**, **Jugar** y **Consultar**. Las
-subpestañas actuales desaparecen o quedan dentro de Consultar.
-
-**Hecho cuando:** una partida completa de 5 rondas se juega sin salir del modo Jugar.
+**Hecho cuando:** una partida completa de 5 rondas se juega sin salir de Jugar. Con
+eso se borra `?clasico`.
 
 ## Etapa 4 — Oponente intercambiable y motor determinista
 
@@ -427,16 +458,14 @@ componentes.
 ## Dependencias
 
 ```
-0 Prototipos ──► 1 Arreglos inmediatos
-      │
-      └────────► 2 Modelo Partida ──► 3 Modo Jugar ──► 6 Escenarios / PvE
-                        │                   ▲
-                        └──► 4 Oponente ────┘
-5 PWA: independiente, en cualquier momento después de la etapa 1
+0 Prototipos ──► 1 Modelo Partida ──► 2 Inicio y Preparar ──► 3 Jugar ──► 6 Escenarios / PvE
+                        │                                       ▲
+                        └──────────► 4 Oponente ────────────────┘
+5 PWA: independiente, en cualquier momento después de la etapa 2
 ```
 
-La etapa 1 puede empezar apenas la etapa 0 decida la orientación (P1), sin esperar al
-resto de los prototipos.
+La etapa 4 puede avanzar en paralelo a la 2 y la 3: la 3 usa el Táctico por
+copiar/pegar hasta que el motor determinista esté listo.
 
 ---
 
@@ -461,6 +490,6 @@ resto de los prototipos.
 | P3 | Presentación del turno enemigo | Una tarjeta por acción, con flecha roja y fantasma punteado en el destino. «Hecho» aplica el destino; «No cabe, lo ajusto» libera la ficha para arrastrarla; el D6 se tira en la misma tarjeta; deshacer por paso | 2026-12-14 |
 | P3 | Posición de la tarjeta, uso del «¿Por qué?» y tiempo del turno | Abierto: se mide en la mesa real. La meta de menos de 3 minutos para 6 unidades se mantiene como referencia | 2026-12-14 |
 | P4 | Modo de dados para ataques enemigos | Pasa a la etapa 3 | 2026-12-14 |
-| P5 | Pasos del asistente | Pasa a la etapa 3 (modo Preparar) | 2026-12-14 |
+| P5 | Pasos del asistente | Pasa a la etapa 2 (Inicio y Preparar) | 2026-12-14 |
 | P6 | Ubicación de la consulta | Pasa a la etapa 3 | 2026-12-14 |
 | P7 | Presentación de eventos PvE | Pasa a la etapa 6 | 2026-12-14 |

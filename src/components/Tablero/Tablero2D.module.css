@@ -52,14 +52,13 @@
   min-width: 0;
 }
 
-/* Mesa oficial de 60 × 44". El viewBox del SVG es 0 0 60 44, así que 1 unidad
-   SVG = 1 pulgada real. La proporción se fija explícitamente para no depender
-   del cálculo de aspecto intrínseco del navegador. */
+/* 1 unidad SVG = 1 pulgada real. El viewBox y la proporción (`aspect-ratio`, en
+   línea) salen de las medidas de la mesa y de su giro en la vista; aquí no se fija
+   ningún tamaño de mesa. */
 .mesa {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 60 / 44;
   background: var(--bg-tertiary);
   border-radius: var(--radius-md);
   touch-action: none;
