@@ -76,7 +76,7 @@ interface Paso {
 }
 
 /** La situación estándar con algo de desgaste, para ver el arco de heridas. */
-function situacionInicial(): UnidadEnMesa[] {
+export function situacionInicial(): UnidadEnMesa[] {
   const sit = SITUACIONES.find(s => s.id === 'estandar')!
   return sit.unidades.map(u => {
     if (u.instanciaId === 'propio-intercesorAsalto-0') return { ...u, miniaturas: 7 }

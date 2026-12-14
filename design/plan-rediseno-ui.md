@@ -1,6 +1,6 @@
 # Rediseño de la UI para jugar en tablet contra la IA — Plan
 
-> Estado: propuesta, sin implementar.
+> Estado: etapa 0 cerrada (2026-12-14) con P1–P3; sigue la etapa 1.
 > Creado: 2026-12-01
 >
 > Complementa a `design/plan-implementacion.md`, que describe el motor (geometría,
@@ -176,6 +176,17 @@ La etapa 0 termina cuando están decididos:
 - los pasos del asistente de preparación;
 - dónde vive la consulta de reglas y fichas.
 
+**Cierre (2026-12-14).** La etapa 0 se cierra con P1–P3: el objetivo era validar el
+diseño base del mapa 2D (fichas, gestos, tu movimiento y el del enemigo), y eso quedó
+cubierto. Los cuatro prototipos restantes casi no tocan el mapa y se resuelven cuando
+se construyan sus pantallas, con el mapa real debajo:
+
+- P4 (dados de ataques enemigos) y P6 (consulta en plena partida): etapa 3.
+- P5 (asistente de preparación): etapa 3, en el modo Preparar.
+- P7 (eventos PvE): etapa 6.
+
+Sus preguntas siguen vigentes y se responden en esas etapas.
+
 ### Entorno de prueba mientras no hay tablet
 
 El dispositivo objetivo es una **tablet de 10"**, todavía sin modelo definido. Se toma
@@ -349,7 +360,9 @@ despliegue.
 
 ## Etapa 3 — Modo Jugar
 
-Construye las pantallas validadas en P1–P4 y P6 sobre el modelo de la etapa 2:
+Construye las pantallas validadas en P1–P3 sobre el modelo de la etapa 2. P4, P5 y P6
+no se prototiparon aparte: sus preguntas (modo de dados, pasos del asistente, dónde
+vive la consulta) se responden aquí, probando sobre la pantalla real.
 
 - barra de fase que dice qué toca y cuántas unidades faltan;
 - acciones contextuales al tocar una unidad propia;
@@ -400,6 +413,9 @@ Un tipo `Escenario`, como dato, con:
 - perfil de comportamiento por unidad ("horda", "guardián", "jefe"), que consume el
   motor determinista.
 
+Las preguntas de P7 (cómo aparece un evento sin perderlo ni interrumpir de más, y qué
+muestra la presentación del escenario) se responden aquí.
+
 La partida estándar con primaria y secundarias pasa a ser un escenario más. Se entrega
 un primer escenario PvE corto, de 3 rondas, para probar el formato.
 
@@ -442,8 +458,9 @@ resto de los prototipos.
 | P2 | Patrón de acciones sobre una unidad | Radial (B): dos botones en abanico sobre la ficha, Avanzar +D6 y Quieta. Sin botón Mover: arrastrar ya es mover. Retirarse y Carga irían en el mismo abanico | 2026-12-12 |
 | P2 | Contador de pendientes | Sí: «faltan N» en la barra; al tocarlo lleva a la siguiente unidad pendiente | 2026-12-12 |
 | P2 | Deshacer: última acción o historial | Basta deshacer la última acción; no hace falta historial | 2026-12-12 |
-| P3 | Presentación del turno enemigo | | |
-| P4 | Modo de dados para ataques enemigos | | |
-| P5 | Pasos del asistente | | |
-| P6 | Ubicación de la consulta | | |
-| P7 | Presentación de eventos PvE | | |
+| P3 | Presentación del turno enemigo | Una tarjeta por acción, con flecha roja y fantasma punteado en el destino. «Hecho» aplica el destino; «No cabe, lo ajusto» libera la ficha para arrastrarla; el D6 se tira en la misma tarjeta; deshacer por paso | 2026-12-14 |
+| P3 | Posición de la tarjeta, uso del «¿Por qué?» y tiempo del turno | Abierto: se mide en la mesa real. La meta de menos de 3 minutos para 6 unidades se mantiene como referencia | 2026-12-14 |
+| P4 | Modo de dados para ataques enemigos | Pasa a la etapa 3 | 2026-12-14 |
+| P5 | Pasos del asistente | Pasa a la etapa 3 (modo Preparar) | 2026-12-14 |
+| P6 | Ubicación de la consulta | Pasa a la etapa 3 | 2026-12-14 |
+| P7 | Presentación de eventos PvE | Pasa a la etapa 6 | 2026-12-14 |

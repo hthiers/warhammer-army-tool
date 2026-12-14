@@ -76,6 +76,10 @@ interface Props {
   mostrarControl?: boolean
   /** Arco de heridas restantes alrededor de las fichas dañadas. */
   mostrarHeridas?: boolean
+
+  // ── Opcionales del P3 (turno enemigo) ──
+  /** Movimientos planeados: flecha desde la ficha hasta un fantasma en el destino. */
+  flechas?: { id: string; hasta: Punto }[]
 }
 
 const COLOR_BANDO = { propio: '#2f6fb5', oponente: '#b23a3a' } as const
@@ -159,6 +163,7 @@ export function MapaJuego(props: Props) {
     sobreSeleccion,
     mostrarControl = false,
     mostrarHeridas = false,
+    flechas,
   } = props
 
   const movDe = (u: UnidadEnMesa) =>
@@ -680,6 +685,46 @@ export function MapaJuego(props: Props) {
         {/* ── Distancias: sobre el terreno pero DEBAJO de las fichas, para que una
              etiqueta nunca tape una unidad ── */}
         <g>
+          {flechas?.map(f => {
+            const u = enMesa.find(x => x.instanciaId === f.id)
+            if (!u) return null
+            const a = s(u.pos)
+            const b = s(f.hasta)
+            const rs = u.radio * camara.escala
+            const largo = Math.hypot(b.x - a.x, b.y - a.y)
+            const d = Math.round(distanciaEntrePuntos(u.pos, f.hasta) * 10) / 10
+            const fantasma =
+              u.bando === 'propio' ? (
+                <circle cx={b.x} cy={b.y} r={rs} className={styles.destinoPlan} />
+              ) : (
+                <rect
+                  x={b.x - rs * 0.89}
+                  y={b.y - rs * 0.89}
+                  width={rs * 1.78}
+                  height={rs * 1.78}
+                  rx={rs * 0.3}
+                  className={styles.destinoPlan}
+                />
+              )
+            if (largo < rs * 2 + 6) return <g key={f.id}>{fantasma}</g>
+            // Flecha del borde de la ficha al borde del fantasma, con punta.
+            const ux = (b.x - a.x) / largo
+            const uy = (b.y - a.y) / largo
+            const x1 = a.x + ux * (rs + 3)
+            const y1 = a.y + uy * (rs + 3)
+            const x2 = b.x - ux * (rs + 3)
+            const y2 = b.y - uy * (rs + 3)
+            const p = 11
+            const punta = `${x2},${y2} ${x2 - ux * p - uy * p * 0.6},${y2 - uy * p + ux * p * 0.6} ${x2 - ux * p + uy * p * 0.6},${y2 - uy * p - ux * p * 0.6}`
+            return (
+              <g key={f.id}>
+                {fantasma}
+                <line x1={x1} y1={y1} x2={x2 - ux * p * 0.6} y2={y2 - uy * p * 0.6} className={styles.flechaPlan} />
+                <polygon points={punta} className={styles.puntaPlan} />
+                <Pastilla x={(x1 + x2) / 2} y={(y1 + y2) / 2} texto={`${d}"`} fuerte />
+              </g>
+            )
+          })}
           {etiquetasDistancia.map(e => (
             <Pastilla key={e.id} x={e.x} y={e.y} texto={e.texto} tenue={e.tenue} />
           ))}
