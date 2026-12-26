@@ -54,6 +54,18 @@ export type AccionPartida =
   | { tipo: 'siguienteFase' }
   | { tipo: 'sumarPuntos'; lado: Lado; pv?: number; pm?: number }
   | { tipo: 'fijarPlanOponente'; plan: unknown | null; paso?: number }
+  /** Una acción de la IA ya hecha en la mesa: un solo paso de deshacer. */
+  | {
+      tipo: 'resolverIA'
+      instanciaId: string
+      pos?: Punto
+      estado: EstadoUnidadFase
+      marca?: MarcaEstado
+      quitar?: MarcaEstado
+      /** Unidades que cambiaron por heridas. */
+      cambios?: UnidadEnMesa[]
+      unicas?: string[]
+    }
   | { tipo: 'anotar'; resumen: string; lado: Lado }
   | { tipo: 'terminar' }
 
@@ -300,6 +312,25 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
       }
     case 'fijarPlanOponente':
       return { ...p, oponente: { plan: a.plan, paso: a.paso ?? 0 } }
+    case 'resolverIA': {
+      const conCambios: Partida = a.cambios
+        ? {
+            ...p,
+            mesa: {
+              ...p.mesa,
+              unidades: p.mesa.unidades.map(u => a.cambios!.find(c => c.instanciaId === u.instanciaId) ?? u),
+            },
+          }
+        : p
+      const movida = a.pos
+        ? aplicar(conCambios, { tipo: 'moverUnidad', instanciaId: a.instanciaId, pos: a.pos, estado: a.estado })
+        : conCambios
+      const { instanciaId, estado, marca, quitar } = a
+      const lista = aplicar(movida, { tipo: 'marcarEnFase', instanciaId, estado, marca, quitar })
+      return a.unicas?.length
+        ? { ...lista, juego: { ...lista.juego, unicas: [...(lista.juego.unicas ?? []), ...a.unicas] } }
+        : lista
+    }
     case 'anotar':
       return { ...p, bitacora: [...p.bitacora, { ronda: p.juego.ronda, lado: a.lado, resumen: a.resumen }] }
     case 'terminar':
@@ -323,7 +354,7 @@ export type AccionEstado =
   | { tipo: 'abandonar' }
 
 /** Acciones que no merecen un paso de deshacer. */
-const SIN_HISTORIAL = new Set<AccionPartida['tipo']>(['irAPaso'])
+const SIN_HISTORIAL = new Set<AccionPartida['tipo']>(['irAPaso', 'fijarPlanOponente'])
 
 export function reducir(estado: EstadoPartida, a: AccionEstado): EstadoPartida {
   switch (a.tipo) {

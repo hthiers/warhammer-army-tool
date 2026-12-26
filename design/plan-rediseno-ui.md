@@ -471,8 +471,14 @@ responden aquí, probando sobre la pantalla real.
 - El equipo no está en las fichas: se eligen las miniaturas por arma y se recuerda.
 - No se aplican solas las habilidades de unidad, las estratagemas ni [PRECISIÓN]. La
   cobertura por visión parcial la marca el jugador.
-- Falta: turno de la IA por acciones (P3), con sus ataques, y Consultar. Mientras,
-  las fichas de la IA se arrastran a mano.
+- Turno de la IA (`src/partida/oponente.ts`): se adelantó el motor local de la etapa 4 en
+  vez de copiar y pegar desde el Táctico. Directivas D6 de `src/data/ia/necrones.ts`, una
+  acción a la vez según la mesa, sin red. Tarjeta y flecha de P3 («Hecho», «No cabe»,
+  «¿Por qué?»). La IA tira sus ataques; el jugador, sus salvaciones.
+- Combate alternado (12.04) en los dos turnos: la IA también devuelve golpes en el tuyo.
+- La IA usa el equipo de serie de cada ficha y solo carga con unidades de asalto. No usa
+  estratagemas ni reanima, y sus PV se suman a mano.
+- Falta: Consultar, y estratagemas y reanimación de la IA.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
   desesperada, agruparse y consolidar.
 

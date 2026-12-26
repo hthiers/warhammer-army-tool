@@ -95,10 +95,7 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
     }
 
     case 'combate':
-      if (trabada || u.marcas.includes('ha_cargado')) {
-        return si('Toca «Combatir» y elige a quién ataca.')
-      }
-      return no('No está trabada: no combate.')
+      return trabada ? si('Toca «Combatir» y elige a quién ataca.') : no('No está trabada: no combate.')
 
     case 'final':
       return no('El turno está por terminar.')

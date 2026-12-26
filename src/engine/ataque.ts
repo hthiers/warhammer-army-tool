@@ -290,6 +290,24 @@ export function tirarHerir(n: number, p: PerfilAtaque): Tirada {
 /** Tiradas de riesgo falladas (06.03): con 1-2. */
 export const tirarRiesgo = (n: number) => tirar(n).filter(d => d <= 2).length
 
+/** Heridas que pierde la unidad por esa cantidad de ataques sin salvar. Cada ataque daña
+ *  a una sola miniatura: lo que sobra se pierde. Vale también para las mortales de
+ *  [HERIDAS DEVASTADORAS], que van al final y tienen el mismo límite (24.10). */
+export function danar(blanco: UnidadEnMesa, previas: number, ataques: number, p: PerfilAtaque): number {
+  const perfil = resolverUnidad(blanco)!
+  const her = perfil.stats.HER
+  const nhd = Number(perfil.habilidades.map(h => h.nombre.match(/no hay dolor (\d)\+/i)?.[1]).find(Boolean) ?? 7)
+  let perdidas = 0
+  for (let k = 0; k < ataques; k++) {
+    const u = conPerdidas(blanco, her, previas + perdidas)
+    if (u.miniaturas === 0) break
+    const d = p.dano.mas + tirar(p.dano.n, p.dano.caras).reduce((a, b) => a + b, 0)
+    const evita = nhd <= 6 ? tirar(d).filter(x => x >= nhd).length : 0
+    perdidas += Math.min(d - evita, u.heridasRestantes ?? her)
+  }
+  return perdidas
+}
+
 export interface Dano {
   /** Dados de salvación, de menor a mayor. */
   salvaciones: number[]
@@ -301,23 +319,9 @@ export interface Dano {
 /** Salvaciones y daño (05.03 y 05.04) sobre una unidad que ya perdió `previas` heridas
  *  en este ataque. Las tira quien defiende. */
 export function resolverDano(blanco: UnidadEnMesa, previas: number, heridas: number, devastadoras: number, p: PerfilAtaque): Dano {
-  const perfil = resolverUnidad(blanco)!
-  const her = perfil.stats.HER
-  const nhd = Number(perfil.habilidades.map(h => h.nombre.match(/no hay dolor (\d)\+/i)?.[1]).find(Boolean) ?? 7)
   const salvaciones = tirar(heridas).sort((a, b) => a - b)
   const salvadas = salvaciones.filter(d => p.salva !== null && d >= p.salva).length
-
-  let perdidas = 0
-  // Cada ataque daña a una sola miniatura: lo que sobra se pierde. Las mortales de
-  // [HERIDAS DEVASTADORAS] van al final y tienen el mismo límite (24.10).
-  for (let k = 0; k < heridas - salvadas + devastadoras; k++) {
-    const u = conPerdidas(blanco, her, previas + perdidas)
-    if (u.miniaturas === 0) break
-    const d = p.dano.mas + tirar(p.dano.n, p.dano.caras).reduce((a, b) => a + b, 0)
-    const evita = nhd <= 6 ? tirar(d).filter(x => x >= nhd).length : 0
-    perdidas += Math.min(d - evita, u.heridasRestantes ?? her)
-  }
-  return { salvaciones, salvadas, perdidas }
+  return { salvaciones, salvadas, perdidas: danar(blanco, previas, heridas - salvadas + devastadoras, p) }
 }
 
 /** La unidad tras perder esa cantidad de heridas. */

@@ -20,6 +20,7 @@ import {
 import { heridasTotales } from '../engine/heridas'
 import { distancia } from '../engine/geometria'
 import { resolverUnidad } from '../engine/informe'
+import { ResultadoHeridas, plural, resumenHeridas } from './ResultadoHeridas'
 import styles from './PanelAtaque.module.css'
 
 // ─── Resolver un ataque ──────────────────────────────────────────────────────
@@ -68,7 +69,6 @@ interface Acumulado {
 }
 
 const NADA: Acumulado = { lineas: [], perdidas: 0, riesgo: 0 }
-const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 export function PanelAtaque({ atacante, blanco, ctx, recorrido, usadas, recordadas, onCambiarBlanco, onCerrar }: Props) {
   const perfil = resolverUnidad(atacante)!
@@ -184,23 +184,15 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, usadas, recordad
 
   // ── Cierre ──────────────────────────────────────────────────────────────────
   const despues = conPerdidas(blanco, her, acum.perdidas)
-  const bajas = blanco.miniaturas - despues.miniaturas
-  const corregir = (n: number) => setAcum(a => ({ ...a, perdidas: Math.min(total, Math.max(0, a.perdidas + n)) }))
   const quedanArmas = armas.some((_, i) => !motivos[i] && tope(i, usos) - usos[i] > 0)
   const verbo = ctx.modo === 'disparo' ? 'disparo' : 'combate'
 
   function cerrar(seguir: boolean) {
-    const que =
-      acum.perdidas === 0
-        ? 'sin heridas'
-        : despues.miniaturas === 0
-          ? 'destruida'
-          : `${plural(acum.perdidas, 'herida', 'heridas')}, ${plural(bajas, 'baja', 'bajas')}`
     onCerrar({
       blanco: despues,
       atacante: conPerdidas(atacante, perfil.stats.HER, acum.riesgo),
       usos: usos.map((n, i) => n + previas[i]),
-      resumen: `${perfilBlanco.nombre}: ${que}`,
+      resumen: resumenHeridas(blanco, acum.perdidas),
       seguir,
     })
   }
@@ -221,40 +213,11 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, usadas, recordad
           <p className={styles.pregunta}>
             {acum.lineas.length > 0 ? 'Revisa el resultado y cierra.' : `¿Cuántas heridas perdió ${perfilBlanco.nombre}?`}
           </p>
-          <div className={styles.resultado}>
-            <div className={styles.cifra}>
-              <strong>{acum.perdidas}</strong>
-              {acum.perdidas === 1 ? 'herida' : 'heridas'}
-            </div>
-            <div className={styles.cifra}>
-              <strong>{bajas}</strong>
-              {bajas === 1 ? 'baja' : 'bajas'}
-            </div>
-            <div className={styles.queda}>
-              {despues.miniaturas === 0
-                ? 'Destruida: retira la unidad de la mesa.'
-                : `Quedan ${plural(despues.miniaturas, 'mini', 'minis')}${
-                    her > 1 && (despues.heridasRestantes ?? her) < her ? `, una con ${plural(despues.heridasRestantes!, 'herida', 'heridas')}` : ''
-                  }.`}
-            </div>
-          </div>
-          <div className={styles.fila}>
-            <button className={styles.boton} onClick={() => corregir(-1)} disabled={acum.perdidas === 0}>
-              −1 herida
-            </button>
-            <button className={styles.boton} onClick={() => corregir(1)} disabled={acum.perdidas >= total}>
-              +1 herida
-            </button>
-            {her > 1 && (
-              <button
-                className={styles.boton}
-                onClick={() => corregir(despues.heridasRestantes ?? her)}
-                disabled={acum.perdidas >= total}
-              >
-                +1 baja
-              </button>
-            )}
-          </div>
+          <ResultadoHeridas
+            blanco={blanco}
+            perdidas={acum.perdidas}
+            onCambiar={perdidas => setAcum(a => ({ ...a, perdidas }))}
+          />
           {acum.lineas.length > 0 && (
             <ul className={styles.registro}>
               {acum.lineas.map((l, i) => (
@@ -432,7 +395,7 @@ function PasoDados(props: {
   )
 }
 
-function Numeros(props: { min: number; max: number; valor: number | null; onElegir: (n: number) => void }) {
+export function Numeros(props: { min: number; max: number; valor: number | null; onElegir: (n: number) => void }) {
   const { min, max, valor, onElegir } = props
   return (
     <div className={styles.numeros}>

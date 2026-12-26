@@ -249,10 +249,10 @@ Una unidad es **apta para combatir** si no se ha **elegido para combatir** previ
 Los jugadores resuelven esta secuencia hasta que todas las unidades aptas se hayan **elegido para combatir** y sus ataques se hayan resuelto:
 
 1. **Resolver combates de unidades con Combatir primero:** Empezando por el jugador cuyo turno está en curso, los jugadores se alternan para elegir 1 unidad **Combatir primero** amiga **apta para combatir**; esa unidad se ha **elegido para combatir**.
-   - Si no hay unidades **Combatir primero** aptas para combatir, ve al paso de **Resolver el resto de combates**.
+   - Si no hay unidades **Combatir primero** aptas para combatir, ve al paso de **Resolver el resto de combates**, donde **este mismo jugador** (el que no pudo elegir) elige la siguiente unidad.
    - En caso contrario, el otro jugador elige su siguiente unidad.
 
-2. **Resolver el resto de combates:** Empezando por el jugador que acaba de ir en este paso, los jugadores se alternan para elegir 1 unidad amiga **apta para combatir**; esa unidad se ha **elegido para combatir**.
+2. **Resolver el resto de combates:** Empezando por el jugador que acaba de llegar a este paso (el que no tenía unidades Combatir primero), los jugadores se alternan para elegir 1 unidad amiga **apta para combatir**; esa unidad se ha **elegido para combatir**.
    - Si no quedan unidades **aptas para combatir**, el paso de combatir termina.
    - En caso contrario, el otro jugador elige su siguiente unidad.
 

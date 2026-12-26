@@ -1,0 +1,47 @@
+.tarjeta {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+}
+
+.arriba {
+  top: 8px;
+}
+
+.abajo {
+  bottom: 8px;
+}
+
+.quien {
+  font-size: 15px;
+  font-weight: 600;
+  color: #b23a3a;
+}
+
+.texto {
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.porque {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+}

@@ -1,0 +1,561 @@
+import type { RolIA } from '../types'
+import type { Fase, Lado, MarcaEstado, ObjetivoMesa, Pulgadas, Punto, Terreno, UnidadEnMesa } from '../types/tablero'
+import { DIRECTIVAS_MOVIMIENTO, PRIORIDADES_BLANCO } from '../data/ia/necrones'
+import { terrenoDePiezas } from '../data/tablero/footprints'
+import type { Contexto, ModoAtaque } from '../engine/ataque'
+import { blancosDe, enCampo, trabadaCon } from '../engine/ataque'
+import {
+  FUERA_DE_AMENAZA,
+  RANGO_OBJETIVO,
+  controlObjetivo,
+  distancia,
+  distanciaAPunto,
+  distanciaEntrePuntos,
+  enCobertura,
+  lineaDeVision,
+  movimiento,
+  puntoEnPoligono,
+} from '../engine/geometria'
+import { heridasTotales } from '../engine/heridas'
+import { resolverUnidad } from '../engine/informe'
+import { aMitadDeEfectivos, aptitud, estaHecha } from './fases'
+import { rolDeUnidad } from './sugerencia'
+import type { EstadoUnidadFase, Partida } from './tipos'
+import { zonaDe } from './zonas'
+
+// ─── Oponente local ──────────────────────────────────────────────────────────
+//
+// Decide la siguiente acción de la IA con las directivas D6 de src/data/ia/necrones.ts
+// y la geometría del motor: sin red y al instante. Una acción a la vez, mirando la mesa
+// como está, así un ajuste del jugador cuenta para la siguiente.
+//
+// Tira dados, así que no se llama al dibujar: el resultado se guarda en
+// `oponente.plan` y vale mientras no cambie `claveIA`.
+
+export interface AccionIA {
+  id: string
+  tipo: 'liderazgo' | 'mover' | 'quieta' | 'cargar' | 'atacar'
+  texto: string
+  porque: string
+  /** Destino, si mueve. */
+  hasta?: Punto
+  /** Hasta dónde puede moverse, para ajustar a mano. */
+  alcance?: Pulgadas
+  blancoId?: string
+  modo?: ModoAtaque
+  /** Cómo queda la unidad al terminar. En un ataque lo completa el resultado. */
+  estado: EstadoUnidadFase
+  marca?: MarcaEstado
+  quitar?: MarcaEstado
+}
+
+export interface PlanIA {
+  clave: string
+  /** Directiva del turno (1–6), y la de cada grupo si salió «Protocolo dividido». */
+  directiva?: number
+  grupos?: { asalto: number; resto: number }
+  /** Blanco común, si salió «Fuego concentrado». */
+  fuego?: string
+  /** Blancos que el jugador dijo que no se ven en la mesa, como `atacante:blanco`. */
+  descartados?: string[]
+  /** null: la IA no tiene nada más que hacer en esta fase. */
+  accion: AccionIA | null
+}
+
+const d6 = () => 1 + Math.floor(Math.random() * 6)
+const nombre = (u: UnidadEnMesa) => resolverUnidad(u)?.nombre ?? u.unidadId
+const coma = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',')
+const rolDe = (u: UnidadEnMesa): RolIA => {
+  const p = resolverUnidad(u)
+  return p ? rolDeUnidad(p) : 'linea'
+}
+const ocDe = (u: UnidadEnMesa) => (resolverUnidad(u)?.stats.OC ?? 0) * u.miniaturas
+
+/** Cambia cada vez que alguien actúa: indica que hay que decidir de nuevo. */
+export function claveIA(p: Partida): string {
+  const { ronda, turnoDe, fase, estadoFase } = p.juego
+  return [ronda, turnoDe, fase, Object.values(estadoFase).filter(estaHecha).length].join('-')
+}
+
+// ─── Orden de combate (12.04) ────────────────────────────────────────────────
+
+function puedeCombatir(u: UnidadEnMesa, p: Partida): boolean {
+  return enCampo(u) && !estaHecha(p.juego.estadoFase[u.instanciaId]) && trabadaCon(u, p.mesa.unidades).length > 0
+}
+
+/** A quién le toca elegir unidad para combatir: primero las que cargaron, que son del
+ *  jugador activo; después se alternan. Tras las cargas sigue el rival; sin cargas, parte
+ *  el activo. */
+export function eligeCombate(p: Partida): Lado | null {
+  const activo = p.juego.turnoDe
+  const otro: Lado = activo === 'propio' ? 'oponente' : 'propio'
+  const aptas = p.mesa.unidades.filter(u => puedeCombatir(u, p))
+  const hay = (l: Lado) => aptas.some(u => u.bando === l)
+  if (!hay(activo)) return hay(otro) ? otro : null
+  if (!hay(otro) || aptas.some(u => u.bando === activo && u.marcas.includes('ha_cargado'))) return activo
+  // `estadoFase` conserva el orden en que combatieron.
+  const ultimoId = Object.keys(p.juego.estadoFase).pop()
+  const ultima = p.mesa.unidades.find(u => u.instanciaId === ultimoId)
+  return ultima?.bando === activo ? otro : activo
+}
+
+/** ¿Le toca actuar a la IA? */
+export function tocaIA(p: Partida): boolean {
+  if (p.juego.ataque) return false
+  if (p.juego.fase === 'combate') return eligeCombate(p) === 'oponente'
+  return p.juego.turnoDe === 'oponente'
+}
+
+// ─── Movimiento ──────────────────────────────────────────────────────────────
+
+interface Mesa {
+  p: Partida
+  unidades: UnidadEnMesa[]
+  terreno: Terreno[]
+  ctx: Omit<Contexto, 'modo'>
+}
+
+/** Distancia de un punto a un segmento, para no atravesar enemigos. */
+function aSegmento(p: Punto, a: Punto, b: Punto): number {
+  const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2
+  if (l2 === 0) return distanciaEntrePuntos(p, a)
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2))
+  return distanciaEntrePuntos(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) })
+}
+
+/** ¿Puede la unidad ir en línea recta y quedar ahí? No revisa la zona de amenaza. */
+function cabe(u: UnidadEnMesa, c: Punto, m: Mesa): boolean {
+  const { ancho, alto } = m.p.mesa.medidas
+  if (c.x < u.radio || c.y < u.radio || c.x > ancho - u.radio || c.y > alto - u.radio) return false
+  return m.unidades.every(o => {
+    if (o.instanciaId === u.instanciaId || !enCampo(o)) return true
+    const suma = u.radio + o.radio
+    if (distanciaEntrePuntos(c, o.pos) < suma) return false
+    return o.bando === u.bando || aSegmento(o.pos, u.pos, c) >= suma
+  })
+}
+
+/** La posición alcanzable con menor `costo`. Prueba de media en media pulgada. */
+function mejorPosicion(u: UnidadEnMesa, alcance: Pulgadas, m: Mesa, costo: (en: UnidadEnMesa) => number): Punto {
+  let mejor = { pos: u.pos, costo: trabadaCon(u, m.unidades).length > 0 ? Infinity : costo(u) }
+  for (let r = 0.5; r <= alcance + 1e-6; r += 0.5) {
+    for (let k = 0; k < 36; k++) {
+      const a = (k * Math.PI) / 18
+      const pos = { x: u.pos.x + Math.cos(a) * r, y: u.pos.y + Math.sin(a) * r }
+      if (!cabe(u, pos, m)) continue
+      const en = { ...u, pos }
+      if (m.unidades.some(e => e.bando !== u.bando && enCampo(e) && distancia(en, e) < FUERA_DE_AMENAZA)) continue
+      // A igual resultado, la que mueve menos.
+      const v = costo(en) + r * 0.01
+      if (v < mejor.costo - 1e-9) mejor = { pos, costo: v }
+    }
+  }
+  return mejor.pos
+}
+
+interface Meta {
+  /** Menor es mejor. */
+  costo: (en: UnidadEnMesa) => number
+  /** Lo que falta para llegar, en pulgadas: decide si conviene avanzar. */
+  falta: (en: UnidadEnMesa) => number
+  texto: string
+  porque: string
+}
+
+function directivaDe(rol: RolIA, plan: PlanIA): number {
+  const d = plan.directiva ?? 1
+  if (d !== 6) return d
+  if (rol === 'soporte') return 1
+  const g = rol === 'asalto' ? plan.grupos?.asalto : plan.grupos?.resto
+  return (g ?? 1) <= 3 ? 3 : 2
+}
+
+function masCercana(u: UnidadEnMesa, lista: UnidadEnMesa[]): UnidadEnMesa | undefined {
+  return [...lista].sort((a, b) => distancia(u, a) - distancia(u, b) || b.miniaturas - a.miniaturas)[0]
+}
+
+/** Traduce la directiva del turno a una meta concreta para la unidad. */
+function metaDe(u: UnidadEnMesa, plan: PlanIA, m: Mesa): Meta | null {
+  const rol = rolDe(u)
+  const n = directivaDe(rol, plan)
+  const dir = DIRECTIVAS_MOVIMIENTO.find(d => d.roll === n)!
+  const excepcion = dir.excepciones.find(e => e.rol === rol)
+  const porque = `Directiva ${dir.nombre}. ${excepcion ? excepcion.entonces : dir.reglaGeneral}`
+  const enemigos = m.unidades.filter(e => e.bando !== u.bando && enCampo(e))
+  const visibles = enemigos.filter(e => lineaDeVision(u, e, m.terreno))
+  const cobertura = (en: UnidadEnMesa) => (enCobertura(en, m.terreno) ? 0 : 1)
+
+  const haciaEnemigo = (e: UnidadEnMesa | undefined): Meta | null =>
+    e
+      ? {
+          costo: en => distancia(en, e) + cobertura(en) * 0.3,
+          falta: en => distancia(en, e) - FUERA_DE_AMENAZA,
+          texto: `Se acerca a ${nombre(e)}`,
+          porque,
+        }
+      : null
+
+  const haciaObjetivo = (o: ObjetivoMesa | undefined): Meta | null =>
+    o
+      ? {
+          // Dentro del alcance del objetivo da lo mismo dónde: ahí prefiere cobertura.
+          costo: en => Math.max(RANGO_OBJETIVO - 1, distanciaAPunto(en, o.pos)) + cobertura(en) * 0.5,
+          falta: en => distanciaAPunto(en, o.pos) - RANGO_OBJETIVO,
+          texto: 'Va hacia un objetivo',
+          porque,
+        }
+      : null
+
+  const junto = (): Meta | null => {
+    const a = masCercana(u, m.unidades.filter(x => x !== u && x.bando === u.bando && enCampo(x) && ['linea', 'mando'].includes(rolDe(x))))
+    return a
+      ? {
+          costo: en => Math.max(1, distancia(en, a)) + cobertura(en) * 0.3,
+          falta: en => distancia(en, a) - 1,
+          texto: `Se queda junto a ${nombre(a)}`,
+          porque,
+        }
+      : null
+  }
+
+  /** Quedar a tiro de alguien, idealmente a cubierto. */
+  const aTiro = (minima: Pulgadas): Meta | null => {
+    const cerca = masCercana(u, enemigos)
+    if (!cerca) return null
+    return {
+      costo: en => {
+        const blancos = blancosDe(en, { ...m.ctx, unidades: m.unidades.map(x => (x.instanciaId === en.instanciaId ? en : x)), modo: 'disparo' })
+        const d = Math.min(...enemigos.map(e => distancia(en, e)))
+        return (blancos.length > 0 ? 0 : 20 + distancia(en, cerca)) + Math.max(0, minima - d) * 2 + cobertura(en) * 2
+      },
+      falta: () => 0,
+      texto: 'Busca una posición de tiro',
+      porque,
+    }
+  }
+
+  const ordenados = [...m.p.mesa.objetivos].sort((a, b) => distanciaAPunto(u, a.pos) - distanciaAPunto(u, b.pos))
+  const control = (o: ObjetivoMesa) => controlObjetivo(o, m.unidades.filter(enCampo), ocDe)
+
+  if (rol === 'soporte' && [1, 2, 5].includes(n)) return junto()
+  if (rol === 'asalto' && [1, 2, 3].includes(n)) return haciaEnemigo(masCercana(u, enemigos))
+
+  switch (n) {
+    case 1:
+      return haciaObjetivo(
+        ordenados.find(o => control(o).controlaA !== u.bando) ??
+          [...ordenados].sort((a, b) => control(a).propio - control(b).propio)[0]
+      )
+    case 2:
+      return rol === 'disparo' ? aTiro(18) : haciaEnemigo(masCercana(u, visibles.length > 0 ? visibles : enemigos))
+    case 3: {
+      if (rol === 'disparo') return aTiro(0)
+      return haciaObjetivo(ordenados[0])
+    }
+    case 4: {
+      const perfil = resolverUnidad(u)
+      if (rol === 'asalto' && perfil && !aMitadDeEfectivos(u, perfil)) return haciaEnemigo(masCercana(u, enemigos))
+      if (rol === 'disparo') return aTiro(12)
+      return replegarse(u, m, porque)
+    }
+    default: {
+      const lista = visibles.length > 0 ? visibles : enemigos
+      return haciaEnemigo([...lista].sort((a, b) => b.miniaturas - a.miniaturas || distancia(u, a) - distancia(u, b))[0])
+    }
+  }
+}
+
+function replegarse(u: UnidadEnMesa, m: Mesa, porque: string): Meta | null {
+  const zona = zonaDe(m.p, u.bando)?.poligono
+  if (!zona) return null
+  const centro = { x: zona.reduce((s, q) => s + q.x, 0) / zona.length, y: zona.reduce((s, q) => s + q.y, 0) / zona.length }
+  const lejos = (en: UnidadEnMesa) => (puntoEnPoligono(en.pos, zona) ? 0 : distanciaEntrePuntos(en.pos, centro))
+  return {
+    costo: en => lejos(en) + (enCobertura(en, m.terreno) ? 0 : 3),
+    falta: () => 0,
+    texto: 'Se repliega hacia su zona',
+    porque,
+  }
+}
+
+const ORDEN: RolIA[] = ['asalto', 'linea', 'disparo', 'mando', 'soporte']
+
+function mover(u: UnidadEnMesa, plan: PlanIA, m: Mesa): AccionIA {
+  const id = u.instanciaId
+  const mov = movimiento(resolverUnidad(u)?.stats.MOV ?? '0')
+  const quieta = (texto: string, porque: string): AccionIA => ({
+    id,
+    tipo: 'quieta',
+    texto,
+    porque,
+    estado: { accion: 'quieta', resumen: 'Se quedó quieta' },
+  })
+
+  if (trabadaCon(u, m.unidades).length > 0) {
+    // Acobardada tendría que huir a la desesperada: prefiere quedarse a combatir.
+    if (['asalto', 'linea'].includes(rolDe(u)) || u.marcas.includes('acobardada')) {
+      return quieta('Se queda trabada', 'Está trabada y le conviene seguir combatiendo.')
+    }
+    const porque = 'Está trabada y no es una unidad de combate: retrocede. Este turno no dispara ni carga.'
+    const meta = replegarse(u, m, porque)
+    const hasta = meta && mejorPosicion(u, mov, m, meta.costo)
+    if (!hasta || hasta === u.pos) return quieta('Se queda trabada', 'No tiene por dónde retroceder.')
+    return {
+      id,
+      tipo: 'mover',
+      texto: 'Retrocede',
+      porque,
+      hasta,
+      alcance: mov,
+      estado: { accion: 'retrocedio', resumen: 'Retrocedió' },
+      marca: 'retrocedida',
+    }
+  }
+
+  const meta = metaDe(u, plan, m)
+  if (!meta) return quieta('Se queda quieta', 'No tiene hacia dónde ir con la directiva de este turno.')
+  let hasta = mejorPosicion(u, mov, m, meta.costo)
+  const en = { ...u, pos: hasta }
+
+  // Avanza solo si moviendo normal no dispara ni queda a distancia de carga.
+  const unidades = m.unidades.map(x => (x.instanciaId === id ? en : x))
+  const sirve =
+    blancosDe(en, { ...m.ctx, unidades, modo: 'disparo' }).length > 0 ||
+    (rolDe(u) === 'asalto' && unidades.some(e => e.bando !== u.bando && enCampo(e) && distancia(en, e) <= 12))
+  if (!sirve && meta.falta(en) > 1) {
+    const dado = d6()
+    hasta = mejorPosicion(u, mov + dado, m, meta.costo)
+    return {
+      id,
+      tipo: 'mover',
+      texto: `${meta.texto}, avanzando`,
+      porque: `${meta.porque} Avanza (sacó ${dado}: ${mov}" + ${dado} = ${mov + dado}") porque todavía no alcanza a nadie.`,
+      hasta,
+      alcance: mov + dado,
+      estado: { accion: 'avanzo', d6: dado, resumen: 'Avanzó' },
+      marca: 'avanzada',
+    }
+  }
+  if (distanciaEntrePuntos(u.pos, hasta) < 0.5) return quieta('Se queda quieta', `Ya está donde le conviene. ${meta.porque}`)
+  return {
+    id,
+    tipo: 'mover',
+    texto: meta.texto,
+    porque: meta.porque,
+    hasta,
+    alcance: mov,
+    estado: { accion: 'movio', resumen: 'Movió' },
+  }
+}
+
+// ─── Disparo ─────────────────────────────────────────────────────────────────
+
+function elegirBlanco(u: UnidadEnMesa, blancos: UnidadEnMesa[], tirada: number, m: Mesa): UnidadEnMesa {
+  const cerca = (a: UnidadEnMesa, b: UnidadEnMesa) => distancia(u, a) - distancia(u, b)
+  const masMinis = (a: UnidadEnMesa, b: UnidadEnMesa) => b.miniaturas - a.miniaturas
+  const heridas = (x: UnidadEnMesa) => heridasTotales(x, resolverUnidad(x)?.stats.HER ?? 1)
+  const entera = (x: UnidadEnMesa) => heridas(x) >= (x.miniaturasIniciales ?? x.miniaturas) * (resolverUnidad(x)?.stats.HER ?? 1)
+  const orden = (f: (a: UnidadEnMesa, b: UnidadEnMesa) => number, lista = blancos) => [...lista].sort(f)[0]
+
+  switch (tirada) {
+    case 1:
+      return orden((a, b) => cerca(a, b) || masMinis(a, b))
+    case 3: {
+      const encima = blancos.filter(x => m.p.mesa.objetivos.some(o => distanciaAPunto(x, o.pos) <= RANGO_OBJETIVO))
+      return orden((a, b) => cerca(a, b) || masMinis(a, b), encima.length > 0 ? encima : blancos)
+    }
+    case 4: {
+      const debiles = blancos.filter(x => aMitadDeEfectivos(x, resolverUnidad(x)!))
+      if (debiles.length > 0) return orden(cerca, debiles)
+      if (blancos.some(x => !entera(x))) return orden((a, b) => heridas(a) - heridas(b), blancos.filter(x => !entera(x)))
+      return orden((a, b) => masMinis(a, b) || cerca(a, b))
+    }
+    case 5:
+      return orden((a, b) => cerca(b, a) || masMinis(a, b))
+    default:
+      return orden((a, b) => masMinis(a, b) || cerca(a, b))
+  }
+}
+
+function disparar(u: UnidadEnMesa, blancos: UnidadEnMesa[], plan: PlanIA, m: Mesa): { accion: AccionIA; fuego?: string } {
+  let fuego = plan.fuego
+  let blanco = blancos.find(b => b.instanciaId === fuego)
+  let porque = 'Fuego concentrado: todo el ejército apunta al mismo blanco.'
+  if (!blanco) {
+    let tirada = d6()
+    if (tirada === 6) {
+      // El blanco lo elige el MANDO más cercano, con su propio dado.
+      const mando = masCercana(u, m.unidades.filter(x => x.bando === u.bando && enCampo(x) && rolDe(x) === 'mando'))
+      const suya = 1 + Math.floor(Math.random() * 5)
+      blanco = elegirBlanco(mando ?? u, blancos, mando ? suya : 2, m)
+      fuego = blanco.instanciaId
+      porque = `Sacó 6, Fuego concentrado: ${mando ? `${nombre(mando)} elige el blanco` : 'sin MANDO en mesa, va a la más numerosa'} y los demás lo copian si pueden.`
+    } else {
+      if (tirada > 5) tirada = 2
+      blanco = elegirBlanco(u, blancos, tirada, m)
+      const r = PRIORIDADES_BLANCO.find(x => x.roll === tirada)!
+      porque = `Sacó ${tirada}, ${r.nombre}. ${r.descripcion}`
+    }
+  }
+  return {
+    fuego,
+    accion: {
+      id: u.instanciaId,
+      tipo: 'atacar',
+      modo: 'disparo',
+      blancoId: blanco.instanciaId,
+      texto: `Dispara a ${nombre(blanco)}`,
+      porque,
+      estado: { accion: 'disparo' },
+      marca: 'ha_disparado',
+    },
+  }
+}
+
+// ─── Carga ───────────────────────────────────────────────────────────────────
+
+/** Dónde termina una carga contra `e` moviendo hasta `alcance`, o null si no llega:
+ *  a 1" si se puede, y si no a 2", sin trabarse con nadie más. */
+function destinoCarga(u: UnidadEnMesa, e: UnidadEnMesa, alcance: Pulgadas, m: Mesa): Punto | null {
+  for (const sep of [0.9, 1.9]) {
+    const r = u.radio + e.radio + sep
+    const base = Math.atan2(u.pos.y - e.pos.y, u.pos.x - e.pos.x)
+    const opciones = Array.from({ length: 48 }, (_, k) => base + (k * Math.PI) / 24)
+      .map(a => ({ x: e.pos.x + Math.cos(a) * r, y: e.pos.y + Math.sin(a) * r }))
+      .filter(pos => {
+        if (distanciaEntrePuntos(u.pos, pos) > alcance || !cabe(u, pos, m)) return false
+        return trabadaCon({ ...u, pos }, m.unidades).every(x => x.instanciaId === e.instanciaId)
+      })
+      .sort((a, b) => distanciaEntrePuntos(u.pos, a) - distanciaEntrePuntos(u.pos, b))
+    if (opciones.length > 0) return opciones[0]
+  }
+  return null
+}
+
+function cargar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
+  const cerca = m.unidades
+    .filter(e => e.bando !== u.bando && enCampo(e) && distancia(u, e) <= 12)
+    .sort((a, b) => distancia(u, a) - distancia(u, b))
+  // Solo declara contra alguien a quien podría llegar con la mejor tirada.
+  const e = cerca.find(x => destinoCarga(u, x, 12, m))
+  if (!e) return null
+  const total = d6() + d6()
+  const hasta = destinoCarga(u, e, total, m)
+  const porque = `Es una unidad de ASALTO y ${nombre(e)} está a ${coma(distancia(u, e))}". Tiró 2D6 y sacó ${total}.`
+  return hasta
+    ? {
+        id: u.instanciaId,
+        tipo: 'cargar',
+        texto: `Carga contra ${nombre(e)}: sacó ${total} y llega`,
+        porque,
+        hasta,
+        alcance: total,
+        blancoId: e.instanciaId,
+        estado: { accion: 'cargo', d6: total, resumen: `Cargó (sacó ${total})` },
+        marca: 'ha_cargado',
+      }
+    : {
+        id: u.instanciaId,
+        tipo: 'cargar',
+        texto: `Carga contra ${nombre(e)}: sacó ${total} y no llega`,
+        porque: `${porque} No se mueve.`,
+        blancoId: e.instanciaId,
+        estado: { accion: 'paso', resumen: `Falló la carga (sacó ${total})` },
+      }
+}
+
+// ─── Decidir ─────────────────────────────────────────────────────────────────
+
+/** Decide la siguiente acción de la IA en la fase actual. Tira los dados que hagan
+ *  falta: llamar una vez por `claveIA`. */
+export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string): PlanIA {
+  const { fase, estadoFase, turnoDe } = p.juego
+  const { unidades } = p.mesa
+  const terreno = terrenoDePiezas(p.mesa.piezas)
+  const ctx = { unidades, terreno, unicas: p.juego.unicas ?? [] }
+  const m: Mesa = { p, unidades, terreno, ctx }
+
+  const plan: PlanIA = {
+    ...previo,
+    clave: claveIA(p),
+    descartados: descartar ? [...(previo?.descartados ?? []), descartar] : previo?.descartados,
+    accion: null,
+  }
+  if (turnoDe === 'oponente' && !plan.directiva) {
+    plan.directiva = d6()
+    if (plan.directiva === 6) plan.grupos = { asalto: d6(), resto: d6() }
+  }
+
+  const visto = (u: UnidadEnMesa) => (b: UnidadEnMesa) => !plan.descartados?.includes(`${u.instanciaId}:${b.instanciaId}`)
+  const pendientes = unidades
+    .filter(u => u.bando === 'oponente' && enCampo(u) && !estaHecha(estadoFase[u.instanciaId]))
+    .sort((a, b) => ORDEN.indexOf(rolDe(a)) - ORDEN.indexOf(rolDe(b)))
+  const aptas = pendientes.filter(u => aptitud(u, fase as Fase, ctx).apta)
+
+  switch (fase) {
+    case 'mando': {
+      const u = aptas[0]
+      if (!u) break
+      const lid = parseInt(resolverUnidad(u)!.stats.LID, 10)
+      const total = d6() + d6()
+      const pasa = total >= lid
+      plan.accion = {
+        id: u.instanciaId,
+        tipo: 'liderazgo',
+        texto: `Acobardamiento: sacó ${total} y ${pasa ? 'lo supera' : 'queda acobardada'}`,
+        porque: `Está acobardada o a mitad de efectivos: tira 2D6 y necesita ${lid} o más.${pasa ? '' : ' Acobardada, no controla objetivos.'}`,
+        estado: { accion: 'paso', resumen: pasa ? 'Superó el acobardamiento' : 'Quedó acobardada' },
+        marca: pasa ? undefined : 'acobardada',
+        quitar: pasa ? 'acobardada' : undefined,
+      }
+      break
+    }
+    case 'movimiento':
+      if (aptas[0]) plan.accion = mover(aptas[0], plan, m)
+      break
+    case 'disparo':
+      for (const u of aptas) {
+        const blancos = blancosDe(u, { ...ctx, modo: 'disparo' }).filter(visto(u))
+        if (blancos.length === 0) continue
+        const r = disparar(u, blancos, plan, m)
+        plan.fuego = r.fuego
+        plan.accion = r.accion
+        break
+      }
+      break
+    case 'carga':
+      for (const u of aptas.filter(x => rolDe(x) === 'asalto')) {
+        plan.accion = cargar(u, m)
+        if (plan.accion) break
+      }
+      break
+    case 'combate': {
+      // Primero las que cargaron este turno; después, la que más aguanta.
+      const cargo = (u: UnidadEnMesa) => (turnoDe === 'oponente' && u.marcas.includes('ha_cargado') ? 0 : 1)
+      const u = pendientes.filter(x => puedeCombatir(x, p)).sort((a, b) => cargo(a) - cargo(b))[0]
+      if (!u) break
+      const blanco = elegirBlanco(u, trabadaCon(u, unidades), 4, m)
+      plan.accion = {
+        id: u.instanciaId,
+        tipo: 'atacar',
+        modo: 'combate',
+        blancoId: blanco.instanciaId,
+        texto: `Combate contra ${nombre(blanco)}`,
+        porque: `Está trabada${cargo(u) === 0 ? ' y cargó, así que combate primero' : ''}. Entre quienes la traban, ataca a la más debilitada.`,
+        estado: { accion: 'combatio' },
+      }
+      break
+    }
+    case 'final':
+      break
+  }
+  return plan
+}
+
+export function planDe(p: Partida): PlanIA | null {
+  return (p.oponente.plan as PlanIA | null) ?? null
+}
+
+export function nombreDirectiva(plan: PlanIA | null): string | null {
+  return DIRECTIVAS_MOVIMIENTO.find(d => d.roll === plan?.directiva)?.nombre ?? null
+}
