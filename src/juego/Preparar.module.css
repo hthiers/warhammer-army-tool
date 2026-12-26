@@ -162,3 +162,16 @@
 .siguiente:disabled {
   opacity: 0.4;
 }
+
+.completa {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-left: auto;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}

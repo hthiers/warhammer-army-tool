@@ -49,6 +49,7 @@ export type MarcaEstado =
   | 'avanzada'
   | 'ha_disparado'
   | 'ha_cargado'
+  | 'acobardada'
   | 'en_reserva'
   | 'destruida'
 
@@ -58,6 +59,7 @@ export const MARCAS_ESTADO: MarcaEstado[] = [
   'avanzada',
   'ha_disparado',
   'ha_cargado',
+  'acobardada',
   'en_reserva',
   'destruida',
 ]

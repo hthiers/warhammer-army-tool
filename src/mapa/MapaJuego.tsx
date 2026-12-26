@@ -4,7 +4,7 @@ import type { Punto, Rol, UnidadEnMesa } from '../types/tablero'
 import { MESA_ALTO, MESA_ANCHO } from '../types/tablero'
 import type { ObjetivoMesa, PiezaTerreno, ZonaDespliegue } from '../types/tablero'
 import { terrenoDePiezas } from '../data/tablero/footprints'
-import { controlObjetivo, distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../engine/geometria'
+import { FUERA_DE_AMENAZA, controlObjetivo, distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../engine/geometria'
 import { heridasMaximas, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import type { Asiento, Camara } from './camara'
@@ -54,8 +54,10 @@ interface Props {
   rejilla: ModoRejilla
   mostrarZonaToque: boolean
   /** Al arrastrar, el recorrido avanza de media en media pulgada y la ficha se pega
-   *  al borde del movimiento y a 1" de las unidades enemigas. */
+   *  al borde del movimiento y a `distanciaIman` de las unidades enemigas. */
   iman: boolean
+  /** Por defecto, justo fuera de la zona de amenaza: lo más cerca que se puede mover. */
+  distanciaIman?: number
   /** Al soltar, el movimiento queda pendiente con botones de ±½" y confirmar. */
   ajusteFino: boolean
   /** Radio mínimo de la zona tocable, en px CSS. */
@@ -105,8 +107,6 @@ const DOBLE_TOQUE_MS = 320
 const PASO = 0.5
 /** Distancia a la que el imán atrapa la ficha, en pulgadas. */
 const IMAN_MARGEN = 0.3
-/** Rango de enfrentamiento: 1" entre bordes de peana. */
-const RANGO_ENFRENTAMIENTO = 1
 
 type Marca = { tipo: 'maximo' } | { tipo: 'enfrentamiento'; enemigoId: string } | null
 
@@ -174,6 +174,7 @@ export function MapaJuego(props: Props) {
     mostrarHeridas = false,
     flechas,
     libre = false,
+    distanciaIman = FUERA_DE_AMENAZA,
   } = props
   const iman = props.iman && !libre
   const ajusteFino = props.ajusteFino && !libre
@@ -259,7 +260,7 @@ export function MapaJuego(props: Props) {
   /**
    * Imán: el dedo no logra soltar en la décima exacta, así que el recorrido avanza
    * de media en media pulgada (si el movimiento es múltiplo de ½", eso ya clava el
-   * borde del anillo) y, cerca de 1" de un enemigo, la ficha se pega a esa distancia.
+   * borde del anillo) y, cerca de un enemigo, la ficha se pega a esa distancia.
    */
   function ajustarDestino(id: string, origen: Punto, bruto: Punto): { pos: Punto; marca: Marca } {
     if (!iman) return { pos: bruto, marca: null }
@@ -269,11 +270,11 @@ export function MapaJuego(props: Props) {
     for (const e of vivasConfirmadas) {
       if (e.bando === u.bando) continue
       const dc = distanciaEntrePuntos(bruto, e.pos)
-      const error = Math.abs(dc - u.radio - e.radio - RANGO_ENFRENTAMIENTO)
+      const error = Math.abs(dc - u.radio - e.radio - distanciaIman)
       if (dc > 0 && error <= IMAN_MARGEN && (!mejor || error < mejor.error)) mejor = { e, dc, error }
     }
     if (mejor) {
-      const k = (u.radio + mejor.e.radio + RANGO_ENFRENTAMIENTO) / mejor.dc
+      const k = (u.radio + mejor.e.radio + distanciaIman) / mejor.dc
       const pos = {
         x: mejor.e.pos.x + (bruto.x - mejor.e.pos.x) * k,
         y: mejor.e.pos.y + (bruto.y - mejor.e.pos.y) * k,
@@ -335,8 +336,8 @@ export function MapaJuego(props: Props) {
     setPendiente(null)
   }
 
-  /** Mueve la ficha pendiente ½" a lo largo de su recorrido. Si quedó pegada a 1"
-   *  de un enemigo (fuera de la cuadrícula de ½"), va a la media pulgada siguiente. */
+  /** Mueve la ficha pendiente ½" a lo largo de su recorrido. Si quedó pegada
+   *  a un enemigo (fuera de la cuadrícula de ½"), va a la media pulgada siguiente. */
   function pasoFino(signo: 1 | -1) {
     if (!pendiente) return
     const d = distanciaEntrePuntos(pendiente.origen, pendiente.pos)
@@ -668,12 +669,12 @@ export function MapaJuego(props: Props) {
             </>
           )}
 
-          {/* Imán de 1": el borde del rango de enfrentamiento del enemigo atrapado */}
+          {/* Imán: la distancia a la que quedó del enemigo */}
           {arrastrada && enemigoEnganchado && (
             <circle
               cx={enemigoEnganchado.pos.x}
               cy={enemigoEnganchado.pos.y}
-              r={enemigoEnganchado.radio + RANGO_ENFRENTAMIENTO}
+              r={enemigoEnganchado.radio + distanciaIman}
               className={styles.anilloEnfrentamiento}
               vectorEffect="non-scaling-stroke"
             />
@@ -924,7 +925,7 @@ export function MapaJuego(props: Props) {
                 y={c.y - rs - 18}
                 texto={
                   marca?.tipo === 'enfrentamiento'
-                    ? `${recorrido}" · a 1" del enemigo`
+                    ? `${recorrido}" · a ${String(distanciaIman).replace('.', ',')}" del enemigo`
                     : `${recorrido}" de ${movArrastre}"`
                 }
                 alerta={excede}

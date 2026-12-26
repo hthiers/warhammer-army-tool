@@ -6,30 +6,26 @@
   background: var(--bg-tertiary);
 }
 
+/* Dos filas: arriba lo que no cambia de lugar, abajo lo que toca hacer. En unos
+   600 px de ancho (Galaxy Tab A7 Lite) no cabe todo en una. */
 .barra {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 6px 10px;
   background: var(--bg);
-  border-bottom: var(--border);
 }
 
 .estado {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .ronda {
-  font-size: 15px;
+  font-size: 14px;
   color: var(--text-secondary);
-}
-
-.turnoPropio,
-.turnoEnemigo {
-  font-size: 17px;
-  font-weight: 700;
 }
 
 .turnoPropio {
@@ -41,29 +37,43 @@
 }
 
 .fase {
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 700;
+  line-height: 1.2;
   color: var(--text);
 }
 
 .puntos {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
   margin-left: 6px;
-  font-size: 15px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
 }
 
 .espacio {
   flex: 1;
 }
 
-.boton,
-.siguiente {
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0 14px;
-  font-size: 16px;
-  font-weight: 600;
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
   color: var(--text);
   background: var(--bg-secondary);
   border: var(--border);
@@ -74,29 +84,73 @@
   opacity: 0.35;
 }
 
-.siguiente {
-  color: #fff;
-  background: #2f6fb5;
-  border-color: #2f6fb5;
-}
-
-.avisoIA {
-  padding: 10px 16px;
-  font-size: 15px;
-  color: var(--text);
-  background: rgba(178, 58, 58, 0.12);
+.guia {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 6px 10px;
+  background: var(--bg);
   border-bottom: var(--border);
 }
 
+.contador {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #fff;
+  background: #2f6fb5;
+  border: none;
+  border-radius: 999px;
+}
+
+.texto,
+.aviso {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.aviso {
+  font-weight: 600;
+  color: #b23a3a;
+}
+
+.siguiente {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--bg);
+  background: var(--text);
+  border: none;
+  border-radius: var(--radius-md);
+}
+
 .mapa {
+  position: relative;
   flex: 1;
   min-height: 0;
 }
 
-/* En pantallas angostas, los puntos se van a una segunda línea implícita: se
-   ocultan antes que los botones. */
-@media (max-width: 640px) {
-  .puntos {
-    display: none;
-  }
+.radial {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+  border: 2px solid #2f6fb5;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
 }

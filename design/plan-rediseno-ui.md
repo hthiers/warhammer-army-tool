@@ -193,6 +193,13 @@ se construyan sus pantallas, con el mapa real debajo:
 
 Sus preguntas siguen vigentes y se responden en esas etapas.
 
+### Tablet del juego (2026-12-26)
+
+**Samsung Galaxy Tab A7 Lite**: 8,7", 1340 × 800 (179 ppi). Reemplaza a la Fire HD 8 y a
+la referencia de 10". Se estima en unos 601 × 1007 px CSS, por confirmar en la tablet: el
+mismo ancho que la Fire y más alto. La app la reconoce por la proporción de su pantalla y
+calcula su densidad (`src/mapa/dispositivos.ts`). Lo que sigue queda como registro.
+
 ### Entorno de prueba mientras no hay tablet
 
 El dispositivo objetivo es una **tablet de 10"**, todavía sin modelo definido. Se toma
@@ -451,6 +458,17 @@ responden aquí, probando sobre la pantalla real.
 - reacciones del enemigo en tu turno (salvaciones, estratagemas defensivas);
 - **Consultar** encima del mapa: ficha de la unidad, estratagemas, reglas y árbitro;
 - dados dentro de cada acción, más unos dados sueltos en el menú para el caso raro.
+
+**Avance (2026-12-26):** tu turno guiado, en las seis fases.
+- `src/partida/fases.ts` decide qué unidad tiene algo que hacer y explica por qué no.
+- Acobardamiento, avanzar, retroceder y cargar con dado en la app o físico; heridas a
+  mano desde el panel; marcador de PV y PM; leyenda y pantalla completa.
+- El imán deja la ficha fuera de la zona de amenaza (2"); en P1 usaba 1", que no es la
+  regla de 11.ª.
+- Falta: turno de la IA por acciones (P3), resolución de ataques y Consultar. Mientras,
+  las fichas de la IA se arrastran a mano.
+- No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
+  desesperada, agruparse y consolidar.
 
 **Hecho cuando:** una partida completa de 5 rondas se juega sin salir de Jugar. Con
 eso se borra `?clasico`.

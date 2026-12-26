@@ -119,6 +119,12 @@ export function zonaDe(u: UnidadEnMesa, zonas: ZonaDespliegue[]): Rol | null {
 
 export const RANGO_OBJETIVO: Pulgadas = 3
 
+/** Zona de amenaza: a 2" o menos, dos unidades enemigas están trabadas
+ *  (rules/01-movimiento.md, 03.04). */
+export const ZONA_AMENAZA: Pulgadas = 2
+/** Lo más cerca que se puede terminar un movimiento sin quedar trabada. */
+export const FUERA_DE_AMENAZA: Pulgadas = 2.1
+
 export interface ControlObjetivo {
   propio: number
   oponente: number
@@ -142,6 +148,8 @@ export function controlObjetivo(
   let propio = 0
   let oponente = 0
   for (const u of enRango) {
+    // Acobardada: su CO pasa a "-" (rules/03-ronda-y-fases.md, 01.07).
+    if (u.marcas.includes('acobardada')) continue
     if (u.bando === 'propio') propio += ocDe(u)
     else oponente += ocDe(u)
   }

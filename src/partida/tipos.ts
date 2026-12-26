@@ -68,9 +68,23 @@ export type EtapaPartida = 'preparando' | 'jugando' | 'terminada'
 
 /** Lo que una unidad propia ya hizo en la fase en curso (patrón de P2). */
 export interface EstadoUnidadFase {
-  accion: 'movio' | 'avanzo' | 'quieta' | 'otra'
-  /** Resultado del D6 de avance, si lo hubo. */
+  /** `avanza` y `carga`: ya tiró el dado y falta mover. Las demás están terminadas. */
+  accion:
+    | 'movio'
+    | 'avanza'
+    | 'avanzo'
+    | 'retrocedio'
+    | 'quieta'
+    | 'disparo'
+    | 'carga'
+    | 'cargo'
+    | 'combatio'
+    /** Eligió no actuar, o resolvió algo que no deja otra huella. */
+    | 'paso'
+  /** Resultado del dado de avanzar (1D6) o de carga (2D6), si lo hubo. */
   d6?: number
+  /** Lo que hizo, para mostrarlo: «Movió 4,5"». */
+  resumen?: string
 }
 
 export interface Partida {

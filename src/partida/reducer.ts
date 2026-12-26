@@ -1,4 +1,4 @@
-import type { EstadoTablero, Fase, Lado, Punto, UnidadEnMesa } from '../types/tablero'
+import type { EstadoTablero, Fase, Lado, MarcaEstado, Punto, UnidadEnMesa } from '../types/tablero'
 import { MESA_ESTANDAR } from '../types/tablero'
 import { ZONAS_GENERICAS } from '../data/tablero/layouts'
 import { OBJETIVOS_GENERICOS } from '../data/tablero/estadoTablero'
@@ -23,9 +23,16 @@ export type AccionPartida =
   | { tipo: 'fijarEnemigo'; enemigo: EjercitoPartida }
   | { tipo: 'fijarMision'; mision: MisionPartida; mesa?: Partial<Partida['mesa']> }
   | { tipo: 'colocarUnidades'; unidades: UnidadEnMesa[] }
-  | { tipo: 'moverUnidad'; instanciaId: string; pos: Punto; estado?: EstadoUnidadFase }
+  | { tipo: 'moverUnidad'; instanciaId: string; pos: Punto; estado?: EstadoUnidadFase; marca?: MarcaEstado }
   | { tipo: 'actualizarUnidad'; unidad: UnidadEnMesa }
-  | { tipo: 'marcarEnFase'; instanciaId: string; estado: EstadoUnidadFase }
+  | {
+      tipo: 'marcarEnFase'
+      instanciaId: string
+      estado: EstadoUnidadFase
+      /** Marca que la unidad gana o pierde junto con la acción. */
+      marca?: MarcaEstado
+      quitar?: MarcaEstado
+    }
   | { tipo: 'comenzarJuego' }
   | { tipo: 'siguienteFase' }
   | { tipo: 'sumarPuntos'; lado: Lado; pv?: number; pm?: number }
@@ -35,7 +42,8 @@ export type AccionPartida =
 
 const FASES: Fase[] = ['mando', 'movimiento', 'disparo', 'carga', 'combate', 'final']
 
-/** Marcas que solo duran el turno: se limpian al pasar al turno del otro bando. */
+/** Marcas que solo duran el turno: se limpian al empezar el siguiente turno propio.
+ *  `acobardada` no está: dura hasta superar la tirada en su fase de mando. */
 const MARCAS_DE_TURNO = new Set(['ha_disparado', 'ha_cargado', 'avanzada', 'retrocedida'])
 
 /** Cuántos pasos atrás se puede deshacer. Basta deshacer la última (decisión de P2);
@@ -136,6 +144,11 @@ function primerTurno(p: Partida): Lado {
   return p.preparacion.mision?.primero ?? 'propio'
 }
 
+function conMarca(u: UnidadEnMesa, marca?: MarcaEstado, quitar?: MarcaEstado): UnidadEnMesa {
+  const marcas = u.marcas.filter(m => m !== marca && m !== quitar)
+  return { ...u, marcas: marca ? [...marcas, marca] : marcas }
+}
+
 /** Aplica una acción a la partida, sin historial. */
 export function aplicar(p: Partida, a: AccionPartida): Partida {
   switch (a.tipo) {
@@ -160,7 +173,7 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
         ...p,
         mesa: {
           ...p.mesa,
-          unidades: p.mesa.unidades.map(u => (u.instanciaId === a.instanciaId ? { ...u, pos: a.pos } : u)),
+          unidades: p.mesa.unidades.map(u => (u.instanciaId === a.instanciaId ? conMarca({ ...u, pos: a.pos }, a.marca) : u)),
         },
         juego: a.estado
           ? { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } }
@@ -175,7 +188,19 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
         },
       }
     case 'marcarEnFase':
-      return { ...p, juego: { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } } }
+      return {
+        ...p,
+        mesa:
+          a.marca || a.quitar
+            ? {
+                ...p.mesa,
+                unidades: p.mesa.unidades.map(u =>
+                  u.instanciaId === a.instanciaId ? conMarca(u, a.marca, a.quitar) : u
+                ),
+              }
+            : p.mesa,
+        juego: { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } },
+      }
     case 'comenzarJuego': {
       const turnoDe = primerTurno(p)
       return {

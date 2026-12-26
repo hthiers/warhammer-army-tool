@@ -71,6 +71,29 @@ El jugador activo tiene que hacer una **tirada de acobardamiento** (01.07) por c
 
 Si una unidad estaba acobardada al inicio de este paso y su tirada de acobardamiento durante este paso tiene éxito, **deja de estar acobardada**.
 
+### Tirada de liderazgo (01.06)
+El jugador que controla la unidad tira **2D6**: si el resultado es igual o mayor que alguno de los atributos **L** de la unidad, la tirada tiene **éxito**. Si no, falla.
+
+### Tirada de acobardamiento (01.07)
+Es una **tirada de liderazgo** para la unidad:
+- **Éxito:** la unidad no pasa a estar acobardada.
+- **Fallo:** la unidad y todas sus miniaturas pasan a estar **acobardadas**.
+
+Mientras una unidad esté **acobardada**:
+- El atributo **Control de objetivos (CO)** de todas sus miniaturas pasa a ser **"-"**.
+- Su jugador **no puede tomarla como blanco de estratagemas** (15).
+- **No es apta para iniciar acciones** (16) y no puede completar las que hubiese iniciado.
+
+### Efectivos iniciales y mitad de efectivos
+Los **efectivos iniciales** son las miniaturas de la unidad al inicio de la primera ronda (una unidad adjunta cuenta todas las suyas).
+
+| | Efectivos iniciales de 1 | Efectivos iniciales de 2 o más |
+|---|---|---|
+| **A mitad de efectivos** | Le queda la mitad de su atributo H | Le queda la mitad de las miniaturas |
+| **Bajo mitad de efectivos** | Le queda menos de la mitad de su atributo H | Le queda menos de la mitad de las miniaturas |
+
+Si H o los efectivos iniciales no se pueden dividir en dos partes iguales, la unidad no puede estar *a* mitad de efectivos, pero sí *bajo* mitad.
+
 ### Habilidades de mando (08.04)
 Las reglas que se activan en la fase de mando (salvo las que se activan al inicio o al final de esta fase, al obtener PM básicos o por tiradas de acobardamiento) se resuelven ahora.
 

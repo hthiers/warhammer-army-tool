@@ -3,6 +3,7 @@ import type { MisionPartida, Partida, PasoPreparar } from '../partida/tipos'
 import { PASOS_PREPARAR } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
 import type { Listas } from '../partida/usePartida'
+import { BotonPantallaCompleta } from './BotonPantallaCompleta'
 import { PasoEjercito } from './PasoEjercito'
 import { PasoMision } from './PasoMision'
 import { PasoDespliegue } from './PasoDespliegue'
@@ -64,6 +65,7 @@ export function Preparar({ partida, anterior, listas: { listas, guardar, borrar 
           ← Inicio
         </button>
         <h1 className={styles.titulo}>Preparar partida</h1>
+        <BotonPantallaCompleta className={styles.completa} />
       </header>
 
       <nav className={styles.pasos} aria-label="Pasos">

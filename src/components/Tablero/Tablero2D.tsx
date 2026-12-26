@@ -77,6 +77,7 @@ const NOMBRE_MARCA: Record<MarcaEstado, string> = {
   avanzada: 'Avanzada',
   ha_disparado: 'Disparó',
   ha_cargado: 'Cargó',
+  acobardada: 'Acobardada',
   en_reserva: 'Reserva',
   destruida: 'Destruida',
 }
