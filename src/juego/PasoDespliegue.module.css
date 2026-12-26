@@ -1,0 +1,51 @@
+.paso {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ok,
+.aviso {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ok {
+  color: #2f8c5a;
+}
+
+.aviso {
+  color: #b23a3a;
+}
+
+.espacio {
+  flex: 1;
+}
+
+.boton {
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* El mapa necesita un alto fijo: el contenedor del MapaJuego ocupa el 100 %. En
+   vertical cabe la mesa entera sin hacer scroll de la página. */
+.mapa {
+  height: 62vh;
+  height: 62dvh;
+  min-height: 360px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}

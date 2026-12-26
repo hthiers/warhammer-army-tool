@@ -1,0 +1,117 @@
+.paso {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dosColumnas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.subtitulo {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip,
+.chipActivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+  border: var(--border);
+  border-radius: 999px;
+}
+
+.chipActivo {
+  font-weight: 700;
+  color: #fff;
+  background: #2f6fb5;
+  border-color: #2f6fb5;
+}
+
+.marca {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7);
+}
+
+.azar {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  color: #2f6fb5;
+  background: none;
+  border: none;
+  text-decoration: underline;
+}
+
+.primarias {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.primarias > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+}
+
+.etiquetaPrimaria {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.nombrePrimaria {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mazo {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.aviso {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  background: rgba(224, 160, 32, 0.15);
+  border-left: 4px solid #e0a020;
+  border-radius: var(--radius-sm);
+}

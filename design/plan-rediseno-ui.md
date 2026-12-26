@@ -369,6 +369,13 @@ hasta que se borre.
 **Hecho cuando:** una partida se guarda y se recupera tal cual tras cerrar la app, y
 deshacer revierte la última acción.
 
+**Avance (2026-12-14):** modelo en `src/partida/` (tipos, reducer con historial de 20
+pasos, guardado versionado en `wh40k-partida` y `wh40k-listas`). El primer turno de
+cada ronda es un dato de la misión y ambos bandos ganan 1 PM en cada fase de mando
+(rules/03). La app abre en Inicio (`src/juego/`), con diálogo propio en vez de
+`confirm()`; la interfaz anterior quedó en `?clasico`. Preparar tiene sus cuatro pasos
+navegables, aún sin contenido.
+
 ## Etapa 2 — Inicio y Preparar
 
 La app abre en **Inicio**: «Continuar partida» (si hay una guardada) y «Nueva partida».
@@ -387,6 +394,22 @@ el mapa de la app.
 
 **Hecho cuando:** abres la app, preparas una partida y llegas al tablero con ambos
 ejércitos desplegados, sin pasar por la interfaz actual.
+
+**Avance (2026-12-15):** los cuatro pasos funcionan.
+- Tu ejército / El enemigo: listas guardadas (elegir, editar, borrar) o lista nueva
+  con facción, destacamentos (DP según puntos) y unidades con contador.
+- Misión: disposiciones de ambos bandos con sus primarias, diseño de mesa, rol y
+  quién empieza. Cada cambio se fija al tiro. Si el layout no tiene terreno cargado,
+  usa zonas de 12" y objetivos genéricos, y lo avisa.
+- Despliegue: ambos ejércitos aparecen en sus zonas sin superponerse; arrastras las
+  tuyas (arrastre libre, sin anillo ni imán) y avisa si alguna quedó fuera.
+- `MapaJuego`, `fichas`, `camara` y `dispositivos` pasaron de `src/prototipos/` a
+  `src/mapa/`. Jugar tiene una base: barra de ronda/turno/fase, deshacer, siguiente
+  fase y mover tus fichas en tu fase de movimiento.
+
+Pendiente: el mapa nuevo aún usa 44 × 60 fijo en su cámara; hay que pasarle
+`MedidasMesa` y la vista de `src/components/Tablero/vista.ts` cuando exista una misión
+de otro tamaño.
 
 ## Etapa 3 — Modo Jugar
 

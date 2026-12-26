@@ -1,0 +1,246 @@
+import type { EstadoTablero, Fase, Lado, Punto, UnidadEnMesa } from '../types/tablero'
+import { MESA_ESTANDAR } from '../types/tablero'
+import { ZONAS_GENERICAS } from '../data/tablero/layouts'
+import { OBJETIVOS_GENERICOS } from '../data/tablero/estadoTablero'
+import type {
+  EjercitoPartida,
+  EstadoUnidadFase,
+  MisionPartida,
+  Partida,
+  PasoPreparar,
+} from './tipos'
+
+// ─── Acciones sobre la partida ───────────────────────────────────────────────
+//
+// Toda modificación pasa por `reducir`. Las que cambian la partida guardan una
+// copia previa en el historial, así deshacer revierte la última acción en
+// cualquier etapa. La navegación (cambiar de paso) no se guarda: deshacer no
+// debería "volver de pantalla".
+
+export type AccionPartida =
+  | { tipo: 'irAPaso'; paso: PasoPreparar }
+  | { tipo: 'fijarEjercito'; ejercito: EjercitoPartida }
+  | { tipo: 'fijarEnemigo'; enemigo: EjercitoPartida }
+  | { tipo: 'fijarMision'; mision: MisionPartida; mesa?: Partial<Partida['mesa']> }
+  | { tipo: 'colocarUnidades'; unidades: UnidadEnMesa[] }
+  | { tipo: 'moverUnidad'; instanciaId: string; pos: Punto; estado?: EstadoUnidadFase }
+  | { tipo: 'actualizarUnidad'; unidad: UnidadEnMesa }
+  | { tipo: 'marcarEnFase'; instanciaId: string; estado: EstadoUnidadFase }
+  | { tipo: 'comenzarJuego' }
+  | { tipo: 'siguienteFase' }
+  | { tipo: 'sumarPuntos'; lado: Lado; pv?: number; pm?: number }
+  | { tipo: 'fijarPlanOponente'; plan: unknown | null; paso?: number }
+  | { tipo: 'anotar'; resumen: string; lado: Lado }
+  | { tipo: 'terminar' }
+
+const FASES: Fase[] = ['mando', 'movimiento', 'disparo', 'carga', 'combate', 'final']
+
+/** Marcas que solo duran el turno: se limpian al pasar al turno del otro bando. */
+const MARCAS_DE_TURNO = new Set(['ha_disparado', 'ha_cargado', 'avanzada', 'retrocedida'])
+
+/** Cuántos pasos atrás se puede deshacer. Basta deshacer la última (decisión de P2);
+ *  se guardan algunos más por si se encadenan dos errores. */
+export const LIMITE_HISTORIAL = 20
+
+function nuevoId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `p-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function crearPartida(ahora = new Date()): Partida {
+  const iso = ahora.toISOString()
+  return {
+    id: nuevoId(),
+    creada: iso,
+    actualizada: iso,
+    etapa: 'preparando',
+    preparacion: { paso: 'ejercito', ejercito: null, enemigo: null, mision: null },
+    mesa: {
+      medidas: MESA_ESTANDAR,
+      unidades: [],
+      objetivos: OBJETIVOS_GENERICOS,
+      zonas: ZONAS_GENERICAS,
+      piezas: [],
+    },
+    juego: {
+      ronda: 1,
+      fase: 'mando',
+      turnoDe: 'propio',
+      pm: { propio: 0, oponente: 0 },
+      pv: { propio: 0, oponente: 0 },
+      secundariasActivas: { propio: [], oponente: [] },
+      estadoFase: {},
+    },
+    oponente: { plan: null, paso: 0 },
+    bitacora: [],
+  }
+}
+
+/** Vista de la partida con la forma que esperan el motor y el informe táctico. */
+export function estadoTableroDe(p: Partida): EstadoTablero {
+  return {
+    ronda: p.juego.ronda,
+    fase: p.juego.fase,
+    turnoDe: p.juego.turnoDe,
+    rolPropio: p.preparacion.mision?.rolPropio ?? 'defensor',
+    unidades: p.mesa.unidades,
+    objetivos: p.mesa.objetivos,
+    zonas: p.mesa.zonas,
+    piezas: p.mesa.piezas,
+    pm: p.juego.pm,
+    pv: p.juego.pv,
+    secundariasActivas: p.juego.secundariasActivas,
+    bitacora: p.bitacora,
+  }
+}
+
+/** Ambos jugadores obtienen 1 PM en cada fase de mando (rules/03-ronda-y-fases.md). */
+function pmBasicos(pm: Record<Lado, number>): Record<Lado, number> {
+  return { propio: pm.propio + 1, oponente: pm.oponente + 1 }
+}
+
+/** Fase siguiente; tras la final pasa el turno, y cuando vuelve a jugar quien
+ *  empieza, sube la ronda. */
+function avanzarFase(p: Partida): Partida {
+  const i = FASES.indexOf(p.juego.fase)
+  if (i < FASES.length - 1) {
+    return { ...p, juego: { ...p.juego, fase: FASES[i + 1], estadoFase: {} } }
+  }
+  const turnoDe: Lado = p.juego.turnoDe === 'propio' ? 'oponente' : 'propio'
+  const ronda = turnoDe === primerTurno(p) ? p.juego.ronda + 1 : p.juego.ronda
+  return {
+    ...p,
+    juego: {
+      ...p.juego,
+      fase: 'mando',
+      turnoDe,
+      ronda,
+      pm: pmBasicos(p.juego.pm),
+      estadoFase: {},
+    },
+    mesa: {
+      ...p.mesa,
+      unidades: p.mesa.unidades.map(u =>
+        u.bando === turnoDe ? { ...u, marcas: u.marcas.filter(m => !MARCAS_DE_TURNO.has(m)) } : u
+      ),
+    },
+    oponente: { plan: null, paso: 0 },
+  }
+}
+
+/** El primer turno de cada ronda lo juega siempre el mismo bando, según la misión
+ *  (rules/03-ronda-y-fases.md). */
+function primerTurno(p: Partida): Lado {
+  return p.preparacion.mision?.primero ?? 'propio'
+}
+
+/** Aplica una acción a la partida, sin historial. */
+export function aplicar(p: Partida, a: AccionPartida): Partida {
+  switch (a.tipo) {
+    case 'irAPaso':
+      return { ...p, preparacion: { ...p.preparacion, paso: a.paso } }
+    // Cambiar un ejército o la misión invalida el despliegue hecho: se rehace al
+    // volver al paso Despliegue.
+    case 'fijarEjercito':
+      return { ...p, preparacion: { ...p.preparacion, ejercito: a.ejercito }, mesa: { ...p.mesa, unidades: [] } }
+    case 'fijarEnemigo':
+      return { ...p, preparacion: { ...p.preparacion, enemigo: a.enemigo }, mesa: { ...p.mesa, unidades: [] } }
+    case 'fijarMision':
+      return {
+        ...p,
+        preparacion: { ...p.preparacion, mision: a.mision },
+        mesa: { ...p.mesa, ...a.mesa, unidades: [] },
+      }
+    case 'colocarUnidades':
+      return { ...p, mesa: { ...p.mesa, unidades: a.unidades } }
+    case 'moverUnidad':
+      return {
+        ...p,
+        mesa: {
+          ...p.mesa,
+          unidades: p.mesa.unidades.map(u => (u.instanciaId === a.instanciaId ? { ...u, pos: a.pos } : u)),
+        },
+        juego: a.estado
+          ? { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } }
+          : p.juego,
+      }
+    case 'actualizarUnidad':
+      return {
+        ...p,
+        mesa: {
+          ...p.mesa,
+          unidades: p.mesa.unidades.map(u => (u.instanciaId === a.unidad.instanciaId ? a.unidad : u)),
+        },
+      }
+    case 'marcarEnFase':
+      return { ...p, juego: { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } } }
+    case 'comenzarJuego': {
+      const turnoDe = primerTurno(p)
+      return {
+        ...p,
+        etapa: 'jugando',
+        juego: { ...p.juego, ronda: 1, fase: 'mando', turnoDe, pm: pmBasicos(p.juego.pm), estadoFase: {} },
+      }
+    }
+    case 'siguienteFase':
+      return avanzarFase(p)
+    case 'sumarPuntos':
+      return {
+        ...p,
+        juego: {
+          ...p.juego,
+          pv: { ...p.juego.pv, [a.lado]: Math.max(0, p.juego.pv[a.lado] + (a.pv ?? 0)) },
+          pm: { ...p.juego.pm, [a.lado]: Math.max(0, p.juego.pm[a.lado] + (a.pm ?? 0)) },
+        },
+      }
+    case 'fijarPlanOponente':
+      return { ...p, oponente: { plan: a.plan, paso: a.paso ?? 0 } }
+    case 'anotar':
+      return { ...p, bitacora: [...p.bitacora, { ronda: p.juego.ronda, lado: a.lado, resumen: a.resumen }] }
+    case 'terminar':
+      return { ...p, etapa: 'terminada' }
+  }
+}
+
+// ─── Con historial ───────────────────────────────────────────────────────────
+
+export interface EstadoPartida {
+  partida: Partida | null
+  /** Copias anteriores, la más reciente al final. */
+  historial: Partida[]
+}
+
+export type AccionEstado =
+  | AccionPartida
+  | { tipo: 'nueva'; partida?: Partida }
+  | { tipo: 'cargar'; estado: EstadoPartida }
+  | { tipo: 'deshacer' }
+  | { tipo: 'abandonar' }
+
+/** Acciones que no merecen un paso de deshacer. */
+const SIN_HISTORIAL = new Set<AccionPartida['tipo']>(['irAPaso'])
+
+export function reducir(estado: EstadoPartida, a: AccionEstado): EstadoPartida {
+  switch (a.tipo) {
+    case 'nueva':
+      return { partida: a.partida ?? crearPartida(), historial: [] }
+    case 'cargar':
+      return a.estado
+    case 'abandonar':
+      return { partida: null, historial: [] }
+    case 'deshacer': {
+      if (estado.historial.length === 0) return estado
+      const historial = estado.historial.slice(0, -1)
+      return { partida: estado.historial[estado.historial.length - 1], historial }
+    }
+    default: {
+      const p = estado.partida
+      if (!p) return estado
+      const siguiente = { ...aplicar(p, a), actualizada: new Date().toISOString() }
+      if (SIN_HISTORIAL.has(a.tipo)) return { ...estado, partida: siguiente }
+      return { partida: siguiente, historial: [...estado.historial, p].slice(-LIMITE_HISTORIAL) }
+    }
+  }
+}

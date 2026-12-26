@@ -1,5 +1,5 @@
-import type { UnidadEnMesa } from '../../types/tablero'
-import { resolverUnidad } from '../../engine/informe'
+import type { UnidadEnMesa } from '../types/tablero'
+import { resolverUnidad } from '../engine/informe'
 
 // ─── Identificación de fichas ─────────────────────────────────────────────────
 //

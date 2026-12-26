@@ -13,12 +13,12 @@ import {
   cargarDispositivo,
   guardarDispositivo,
   pxPorMm,
-} from '../dispositivos'
-import { MapaJuego } from './MapaJuego'
-import type { EstiloFicha, ModoRejilla } from './MapaJuego'
+} from '../../mapa/dispositivos'
+import { MapaJuego } from '../../mapa/MapaJuego'
+import type { EstiloFicha, ModoRejilla } from '../../mapa/MapaJuego'
 import { SITUACIONES } from './situaciones'
-import { IconoTipo, NOMBRE_TIPO, TRAZO_ESTRELLA, calcularEtiquetas } from './fichas'
-import type { TipoFicha } from './fichas'
+import { IconoTipo, NOMBRE_TIPO, TRAZO_ESTRELLA, calcularEtiquetas } from '../../mapa/fichas'
+import type { TipoFicha } from '../../mapa/fichas'
 import styles from './ProtoMapa.module.css'
 
 // ─── P1 · Mapa en modo juego ──────────────────────────────────────────────────

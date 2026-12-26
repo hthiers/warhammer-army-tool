@@ -5,7 +5,7 @@ import {
   cargarDispositivo,
   guardarDispositivo,
   pxPorMm,
-} from '../dispositivos'
+} from '../../mapa/dispositivos'
 import styles from './Calibracion.module.css'
 
 // Dibuja objetos de tamaño conocido a la densidad de la tablet de referencia.

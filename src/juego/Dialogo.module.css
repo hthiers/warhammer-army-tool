@@ -1,0 +1,65 @@
+.fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.caja {
+  width: 100%;
+  max-width: 440px;
+  padding: 24px;
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+}
+
+.titulo {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.cuerpo {
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.botones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.boton,
+.botonPrincipal,
+.botonPeligro {
+  min-height: 52px;
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  border: var(--border);
+  color: var(--text);
+  background: var(--bg-secondary);
+}
+
+.botonPrincipal {
+  color: #fff;
+  background: #2f6fb5;
+  border-color: #2f6fb5;
+}
+
+.botonPeligro {
+  color: #fff;
+  background: #b23a3a;
+  border-color: #b23a3a;
+}

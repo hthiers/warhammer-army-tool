@@ -1,5 +1,5 @@
-import type { Punto } from '../../types/tablero'
-import { MESA_ALTO, MESA_ANCHO } from '../../types/tablero'
+import type { Punto } from '../types/tablero'
+import { MESA_ALTO, MESA_ANCHO } from '../types/tablero'
 
 // ─── Cámara del mapa ──────────────────────────────────────────────────────────
 //

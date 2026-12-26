@@ -1,0 +1,117 @@
+import type { PosturaId } from '../types/misiones'
+import type { DisenoId } from '../data/misiones/layouts'
+import type {
+  EntradaBitacora,
+  Fase,
+  Lado,
+  MedidasMesa,
+  ObjetivoMesa,
+  PiezaTerreno,
+  Rol,
+  UnidadEnMesa,
+  ZonaDespliegue,
+} from '../types/tablero'
+
+// ─── Modelo único de la partida ──────────────────────────────────────────────
+//
+// Un solo objeto con todo lo que hace falta para preparar, jugar y retomar una
+// partida contra la IA. Lo consumen Inicio, Preparar y Jugar; la interfaz
+// clásica (?clasico) sigue con sus propios estados hasta que se borre.
+//
+// La mesa usa los mismos tipos que el motor (`UnidadEnMesa`, `PiezaTerreno`…), así
+// `estadoTableroDe()` entrega un `EstadoTablero` sin copiar ni traducir nada.
+
+/** Unidad elegida en una lista, antes de estar en la mesa. */
+export interface UnidadDeLista {
+  /** Id de la entrada en la lista: permite dos escuadras de la misma unidad. */
+  id: string
+  unidadId: string
+  miniaturas: number
+}
+
+/** Lista de ejército guardada aparte de la partida, para reusarla. */
+export interface ListaEjercito {
+  id: string
+  nombre: string
+  faccionId: string
+  /** Uno o más, dentro del presupuesto de DP que dan los puntos de la lista. */
+  destacamentos: string[]
+  unidades: UnidadDeLista[]
+  /** ISO 8601. Ordena las listas por uso reciente. */
+  actualizada: string
+}
+
+/** Un ejército ya fijado para esta partida: copia de la lista, no referencia, para
+ *  que editar la lista después no cambie una partida en curso. */
+export interface EjercitoPartida {
+  faccionId: string
+  destacamentos: string[]
+  unidades: UnidadDeLista[]
+  /** Lista de origen, si salió de una guardada. */
+  listaId?: string
+}
+
+export interface MisionPartida {
+  posturaPropia: PosturaId
+  posturaOponente: PosturaId
+  diseno: DisenoId
+  rolPropio: Rol
+  /** Quién juega el primer turno de cada ronda: lo indica la misión. */
+  primero: Lado
+}
+
+export type PasoPreparar = 'ejercito' | 'enemigo' | 'mision' | 'despliegue'
+
+export const PASOS_PREPARAR: PasoPreparar[] = ['ejercito', 'enemigo', 'mision', 'despliegue']
+
+export type EtapaPartida = 'preparando' | 'jugando' | 'terminada'
+
+/** Lo que una unidad propia ya hizo en la fase en curso (patrón de P2). */
+export interface EstadoUnidadFase {
+  accion: 'movio' | 'avanzo' | 'quieta' | 'otra'
+  /** Resultado del D6 de avance, si lo hubo. */
+  d6?: number
+}
+
+export interface Partida {
+  id: string
+  /** ISO 8601. */
+  creada: string
+  actualizada: string
+  etapa: EtapaPartida
+
+  preparacion: {
+    paso: PasoPreparar
+    ejercito: EjercitoPartida | null
+    enemigo: EjercitoPartida | null
+    mision: MisionPartida | null
+  }
+
+  mesa: {
+    medidas: MedidasMesa
+    unidades: UnidadEnMesa[]
+    objetivos: ObjetivoMesa[]
+    zonas: ZonaDespliegue[]
+    piezas: PiezaTerreno[]
+  }
+
+  juego: {
+    ronda: number
+    fase: Fase
+    turnoDe: Lado
+    pm: Record<Lado, number>
+    pv: Record<Lado, number>
+    secundariasActivas: Record<Lado, string[]>
+    /** Por instanciaId; se vacía al cambiar de fase. */
+    estadoFase: Record<string, EstadoUnidadFase>
+  }
+
+  /** Turno enemigo en curso: el plan y en qué acción va, para retomarlo si la app se
+   *  cierra a mitad. El plan es opaco aquí; lo interpreta quien lo produjo. */
+  oponente: {
+    plan: unknown | null
+    paso: number
+  }
+
+  bitacora: EntradaBitacora[]
+}

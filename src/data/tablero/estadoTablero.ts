@@ -229,7 +229,7 @@ function nuevoId(): string {
 
 /** Miniaturas por defecto: los perfiles no llevan tamaño de escuadra, así que
  *  arranca en 1 para personajes/vehículos y en 5 para el resto. Es editable. */
-function miniaturasPorDefecto(unidad: Unidad): number {
+export function miniaturasPorDefecto(unidad: Unidad): number {
   const esIndividuo = unidad.palabrasClave.some(
     k => k === 'Personaje' || k === 'Vehículo' || k === 'Monstruo'
   )

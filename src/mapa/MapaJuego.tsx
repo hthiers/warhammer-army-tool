@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import type { Punto, Rol, UnidadEnMesa } from '../../types/tablero'
-import { MESA_ALTO, MESA_ANCHO } from '../../types/tablero'
-import type { LayoutMesa } from '../../data/tablero/layouts'
-import { terrenoDePiezas } from '../../data/tablero/footprints'
-import { controlObjetivo, distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../../engine/geometria'
-import { heridasMaximas, heridasTotales } from '../../engine/heridas'
-import { resolverUnidad } from '../../engine/informe'
+import type { Punto, Rol, UnidadEnMesa } from '../types/tablero'
+import { MESA_ALTO, MESA_ANCHO } from '../types/tablero'
+import type { ObjetivoMesa, PiezaTerreno, ZonaDespliegue } from '../types/tablero'
+import { terrenoDePiezas } from '../data/tablero/footprints'
+import { controlObjetivo, distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../engine/geometria'
+import { heridasMaximas, heridasTotales } from '../engine/heridas'
+import { resolverUnidad } from '../engine/informe'
 import type { Asiento, Camara } from './camara'
 import {
   aSvg,
@@ -21,8 +21,9 @@ import {
 import { IconoTipo, TRAZO_ESTRELLA, calcularEtiquetas } from './fichas'
 import styles from './MapaJuego.module.css'
 
-// ─── Mapa en modo juego (prototipo P1) ────────────────────────────────────────
+// ─── Mapa en modo juego ──────────────────────────────────────────────────────
 //
+// Nació como prototipo P1 (src/prototipos/mapa) y pasó a ser el mapa de la app.
 // Técnicas que se prueban aquí (design/plan-rediseno-ui.md, "Técnicas para el mapa"):
 // cámara única con asiento, capas, etiquetas a tamaño constante, zona tocable
 // mayor que la ficha, doble codificación del bando, ayudas solo al arrastrar,
@@ -35,9 +36,16 @@ const ZOOM_INICIALES = 16
 const ZOOM_NOMBRE = 30
 export type ModoRejilla = 'arrastre' | 'siempre' | 'nunca'
 
+/** Lo que el mapa dibuja de la mesa. Un `LayoutMesa` y `Partida['mesa']` lo cumplen. */
+export interface MesaMapa {
+  zonas: ZonaDespliegue[]
+  objetivos: ObjetivoMesa[]
+  piezas: PiezaTerreno[]
+}
+
 interface Props {
   unidades: UnidadEnMesa[]
-  layout: LayoutMesa
+  layout: MesaMapa
   rolPropio: Rol
   asiento: Asiento
   /** Gira la mesa para que tu borde quede de tu lado. */
@@ -76,6 +84,9 @@ interface Props {
   mostrarControl?: boolean
   /** Arco de heridas restantes alrededor de las fichas dañadas. */
   mostrarHeridas?: boolean
+
+  /** Arrastre libre, sin anillo, recorrido, imán ni ajuste fino: para desplegar. */
+  libre?: boolean
 
   // ── Opcionales del P3 (turno enemigo) ──
   /** Movimientos planeados: flecha desde la ficha hasta un fantasma en el destino. */
@@ -147,8 +158,6 @@ export function MapaJuego(props: Props) {
     estiloFicha,
     rejilla,
     mostrarZonaToque,
-    iman,
-    ajusteFino,
     radioToquePx,
     seleccionada,
     destacar,
@@ -164,7 +173,10 @@ export function MapaJuego(props: Props) {
     mostrarControl = false,
     mostrarHeridas = false,
     flechas,
+    libre = false,
   } = props
+  const iman = props.iman && !libre
+  const ajusteFino = props.ajusteFino && !libre
 
   const movDe = (u: UnidadEnMesa) =>
     movimientoDe ? movimientoDe(u.instanciaId) : movimiento(resolverUnidad(u)?.stats.MOV ?? '0')
@@ -629,7 +641,7 @@ export function MapaJuego(props: Props) {
           ))}
 
           {/* Ayudas de arrastre: anillo de movimiento, fantasma y recorrido */}
-          {ayuda && arrastrada && (
+          {!libre && ayuda && arrastrada && (
             <>
               <circle
                 cx={ayuda.origen.x}
@@ -903,7 +915,7 @@ export function MapaJuego(props: Props) {
             )
           })}
 
-          {arrastre && arrastrada && (() => {
+          {!libre && arrastre && arrastrada && (() => {
             const c = s(arrastre.pos)
             const rs = arrastrada.radio * camara.escala
             return (

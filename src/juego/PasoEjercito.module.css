@@ -1,0 +1,333 @@
+/* ─── Elegir lista ─── */
+
+.elegir {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vacio {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.listas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tarjeta,
+.tarjetaActiva {
+  display: flex;
+  align-items: stretch;
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.tarjetaActiva {
+  border: 2px solid #2f6fb5;
+}
+
+.tarjetaPrincipal {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+}
+
+.marcaFaccion {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.tarjetaTexto {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tarjetaNombre {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.tarjetaDetalle {
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.elegida {
+  padding: 4px 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: #2f6fb5;
+  border-radius: 999px;
+}
+
+.tarjetaAcciones {
+  display: flex;
+  border-left: var(--border);
+}
+
+.accion {
+  min-width: 76px;
+  padding: 0 12px;
+  font-size: 15px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border: none;
+  border-left: var(--border);
+}
+
+.accion:first-child {
+  border-left: none;
+}
+
+.nuevaLista {
+  align-self: flex-start;
+  min-height: 56px;
+  padding: 0 24px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #2f6fb5;
+  background: var(--bg);
+  border: 2px dashed #2f6fb5;
+  border-radius: var(--radius-lg);
+}
+
+/* ─── Editor ─── */
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.subtitulo {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.dp,
+.dpExcede {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border-radius: 999px;
+}
+
+.dpExcede {
+  color: #fff;
+  background: #b23a3a;
+}
+
+.fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip,
+.chipActivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+  border: var(--border);
+  border-radius: 999px;
+}
+
+.chipActivo {
+  font-weight: 700;
+  color: #fff;
+  background: #2f6fb5;
+  border-color: #2f6fb5;
+}
+
+.chipDp {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.unidades {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.unidad,
+.unidadElegida {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 6px 8px 6px 14px;
+  border-top: var(--border);
+}
+
+.unidad:first-child,
+.unidadElegida:first-child {
+  border-top: none;
+}
+
+.unidadElegida {
+  background: rgba(47, 111, 181, 0.08);
+}
+
+.icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.unidadTexto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.unidadNombre {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.unidadPts {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.contador {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.botonContador {
+  width: 52px;
+  height: 52px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+.botonContador:disabled {
+  opacity: 0.3;
+}
+
+.cantidad {
+  min-width: 32px;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* Pie fijo abajo del cuerpo: nombre y guardar siempre a mano, aunque la lista de
+   unidades sea larga. */
+.pieEditor {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 -24px -24px;
+  padding: 16px 24px;
+  background: var(--bg);
+  border-top: var(--border);
+}
+
+.campoNombre {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inputNombre {
+  min-height: 52px;
+  padding: 0 14px;
+  font-size: 17px;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+.botonesEditor {
+  display: flex;
+  gap: 10px;
+}
+
+.cancelar,
+.guardar {
+  min-height: 52px;
+  padding: 0 20px;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: var(--radius-md);
+}
+
+.cancelar {
+  color: var(--text);
+  background: var(--bg);
+  border: var(--border);
+}
+
+.guardar {
+  color: #fff;
+  background: #2f8c5a;
+  border: none;
+}
+
+.guardar:disabled {
+  opacity: 0.4;
+}
