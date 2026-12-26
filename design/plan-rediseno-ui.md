@@ -465,7 +465,13 @@ responden aquí, probando sobre la pantalla real.
   mano desde el panel; marcador de PV y PM; leyenda y pantalla completa.
 - El imán deja la ficha fuera de la zona de amenaza (2"); en P1 usaba 1", que no es la
   regla de 11.ª.
-- Falta: turno de la IA por acciones (P3), resolución de ataques y Consultar. Mientras,
+- Ataques (`src/engine/ataque.ts`, `src/juego/PanelAtaque.tsx`): Disparar o Combatir
+  bloquea el mapa hasta elegir blanco y cerrar el ataque. Dados físicos, en la app o solo
+  anotar heridas; la IA tira sus salvaciones. El ataque abierto vive en `juego.ataque`.
+- El equipo no está en las fichas: se eligen las miniaturas por arma y se recuerda.
+- No se aplican solas las habilidades de unidad, las estratagemas ni [PRECISIÓN]. La
+  cobertura por visión parcial la marca el jugador.
+- Falta: turno de la IA por acciones (P3), con sus ataques, y Consultar. Mientras,
   las fichas de la IA se arrastran a mano.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
   desesperada, agruparse y consolidar.

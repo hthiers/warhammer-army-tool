@@ -1,8 +1,10 @@
 import type { EstadoTablero, Fase, Lado, MarcaEstado, Punto, UnidadEnMesa } from '../types/tablero'
+import { distanciaEntrePuntos } from '../engine/geometria'
 import { MESA_ESTANDAR } from '../types/tablero'
 import { ZONAS_GENERICAS } from '../data/tablero/layouts'
 import { OBJETIVOS_GENERICOS } from '../data/tablero/estadoTablero'
 import type {
+  AtaqueEnCurso,
   EjercitoPartida,
   EstadoUnidadFase,
   MisionPartida,
@@ -33,6 +35,21 @@ export type AccionPartida =
       marca?: MarcaEstado
       quitar?: MarcaEstado
     }
+  | { tipo: 'iniciarAtaque'; atacanteId: string; modo: AtaqueEnCurso['modo'] }
+  | { tipo: 'elegirBlanco'; blancoId: string | null }
+  | {
+      tipo: 'resolverAtaque'
+      blanco: UnidadEnMesa
+      atacante: UnidadEnMesa
+      usos: number[]
+      /** Armas de Disparo Único gastadas en este ataque. */
+      unicas: string[]
+      resumen: string
+      /** Sigue con otro blanco en vez de cerrar. */
+      seguir: boolean
+    }
+  /** Sin nada resuelto, lo cancela; si no, lo da por hecho. */
+  | { tipo: 'terminarAtaque' }
   | { tipo: 'comenzarJuego' }
   | { tipo: 'siguienteFase' }
   | { tipo: 'sumarPuntos'; lado: Lado; pv?: number; pm?: number }
@@ -114,7 +131,7 @@ function pmBasicos(pm: Record<Lado, number>): Record<Lado, number> {
 function avanzarFase(p: Partida): Partida {
   const i = FASES.indexOf(p.juego.fase)
   if (i < FASES.length - 1) {
-    return { ...p, juego: { ...p.juego, fase: FASES[i + 1], estadoFase: {} } }
+    return { ...p, juego: { ...p.juego, fase: FASES[i + 1], estadoFase: {}, ataque: null } }
   }
   const turnoDe: Lado = p.juego.turnoDe === 'propio' ? 'oponente' : 'propio'
   const ronda = turnoDe === primerTurno(p) ? p.juego.ronda + 1 : p.juego.ronda
@@ -127,6 +144,8 @@ function avanzarFase(p: Partida): Partida {
       ronda,
       pm: pmBasicos(p.juego.pm),
       estadoFase: {},
+      ataque: null,
+      recorrido: {},
     },
     mesa: {
       ...p.mesa,
@@ -147,6 +166,26 @@ function primerTurno(p: Partida): Lado {
 function conMarca(u: UnidadEnMesa, marca?: MarcaEstado, quitar?: MarcaEstado): UnidadEnMesa {
   const marcas = u.marcas.filter(m => m !== marca && m !== quitar)
   return { ...u, marcas: marca ? [...marcas, marca] : marcas }
+}
+
+function recorridoCon(p: Partida, id: string, pos: Punto): number {
+  const u = p.mesa.unidades.find(x => x.instanciaId === id)
+  return (p.juego.recorrido?.[id] ?? 0) + (u ? distanciaEntrePuntos(u.pos, pos) : 0)
+}
+
+function cerrarAtaque(p: Partida): Partida {
+  const ataque = p.juego.ataque
+  if (!ataque) return p
+  const sin: Partida = { ...p, juego: { ...p.juego, ataque: null } }
+  if (ataque.resumenes.length === 0) return sin
+  const disparo = ataque.modo === 'disparo'
+  const resumen = `${disparo ? 'Disparó' : 'Combatió'} · ${ataque.resumenes.join(' · ')}`
+  return aplicar(sin, {
+    tipo: 'marcarEnFase',
+    instanciaId: ataque.atacanteId,
+    estado: { accion: disparo ? 'disparo' : 'combatio', resumen },
+    marca: disparo ? 'ha_disparado' : undefined,
+  })
 }
 
 /** Aplica una acción a la partida, sin historial. */
@@ -176,7 +215,11 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
           unidades: p.mesa.unidades.map(u => (u.instanciaId === a.instanciaId ? conMarca({ ...u, pos: a.pos }, a.marca) : u)),
         },
         juego: a.estado
-          ? { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } }
+          ? {
+              ...p.juego,
+              estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado },
+              recorrido: { ...p.juego.recorrido, [a.instanciaId]: recorridoCon(p, a.instanciaId, a.pos) },
+            }
           : p.juego,
       }
     case 'actualizarUnidad':
@@ -201,6 +244,41 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
             : p.mesa,
         juego: { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } },
       }
+    case 'iniciarAtaque':
+      return {
+        ...p,
+        juego: {
+          ...p.juego,
+          ataque: { atacanteId: a.atacanteId, modo: a.modo, blancoId: null, usadas: [], resumenes: [] },
+        },
+      }
+    case 'elegirBlanco':
+      return p.juego.ataque
+        ? { ...p, juego: { ...p.juego, ataque: { ...p.juego.ataque, blancoId: a.blancoId } } }
+        : p
+    case 'resolverAtaque': {
+      const ataque = p.juego.ataque
+      if (!ataque) return p
+      const clave = `${ataque.atacanteId}:${ataque.modo}`
+      const siguiente: Partida = {
+        ...p,
+        mesa: {
+          ...p.mesa,
+          unidades: p.mesa.unidades.map(u =>
+            u.instanciaId === a.blanco.instanciaId ? a.blanco : u.instanciaId === a.atacante.instanciaId ? a.atacante : u
+          ),
+        },
+        juego: {
+          ...p.juego,
+          armasDe: { ...p.juego.armasDe, [clave]: a.usos },
+          unicas: [...(p.juego.unicas ?? []), ...a.unicas],
+          ataque: { ...ataque, blancoId: null, usadas: a.usos, resumenes: [...ataque.resumenes, a.resumen] },
+        },
+      }
+      return a.seguir ? siguiente : cerrarAtaque(siguiente)
+    }
+    case 'terminarAtaque':
+      return cerrarAtaque(p)
     case 'comenzarJuego': {
       const turnoDe = primerTurno(p)
       return {

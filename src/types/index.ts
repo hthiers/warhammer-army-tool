@@ -53,6 +53,9 @@ export interface Unidad {
   id: string
   nombre: string
   pts: number
+  /** Miniaturas que incluyen esos puntos, según el Manual de campo Munitorum. Sin
+   *  indicar, es una sola. */
+  miniaturas?: number
   color: string
   activo?: boolean
   rolIA?: RolIA

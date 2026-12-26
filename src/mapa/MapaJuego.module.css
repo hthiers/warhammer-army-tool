@@ -277,6 +277,22 @@
   animation: destello 0.45s ease-in-out 4 alternate;
 }
 
+.blanco {
+  fill: none;
+  stroke: #b23a3a;
+  stroke-width: 4;
+  animation: latido 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes latido {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blanco { animation: none; }
+}
+
 @keyframes destello {
   from { opacity: 0; }
   to { opacity: 1; }

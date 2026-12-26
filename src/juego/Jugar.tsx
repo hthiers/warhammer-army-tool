@@ -4,6 +4,7 @@ import type { EstadoUnidadFase, Partida } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
 import { GUIA_FASE, MARCA_DE_ACCION, aptitud, estaHecha, estaViva, trabadaCon } from '../partida/fases'
 import { terrenoDePiezas } from '../data/tablero/footprints'
+import { armasDe, blancosDe, esUnica, motivoNoBlanco } from '../engine/ataque'
 import { FUERA_DE_AMENAZA, distanciaEntrePuntos, movimiento } from '../engine/geometria'
 import { resolverUnidad } from '../engine/informe'
 import { MapaJuego } from '../mapa/MapaJuego'
@@ -13,6 +14,7 @@ import { BotonPantallaCompleta } from './BotonPantallaCompleta'
 import { DialogoMarcador } from './DialogoMarcador'
 import { DialogoTirada } from './DialogoTirada'
 import { Leyenda } from './Leyenda'
+import { PanelAtaque } from './PanelAtaque'
 import { PanelUnidad } from './PanelUnidad'
 import styles from './Jugar.module.css'
 
@@ -20,8 +22,9 @@ import styles from './Jugar.module.css'
 //
 // Tu turno guiado por fase, con el patrón validado en P2: arrastrar es mover, las
 // demás acciones salen en abanico sobre la ficha, «faltan N» lleva a la siguiente y
-// deshacer revierte la última. El turno de la IA (P3) y la resolución de ataques
-// llegan después; mientras tanto, sus fichas se mueven a mano.
+// deshacer revierte la última. Un ataque abierto (`juego.ataque`) bloquea lo demás: el
+// mapa espera el blanco y hay que cerrarlo antes de seguir. El turno de la IA (P3)
+// llega después; mientras tanto, sus fichas se mueven a mano.
 
 const NOMBRE_FASE: Record<Fase, string> = {
   mando: 'Mando',
@@ -64,14 +67,28 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   const tuTurno = juego.turnoDe === 'propio'
   const terreno = useMemo(() => terrenoDePiezas(partida.mesa.piezas), [partida.mesa.piezas])
 
+  const unicas = juego.unicas
+  const reglas = useMemo(() => ({ unidades, terreno, unicas: unicas ?? [] }), [unidades, terreno, unicas])
+
+  // ── Ataque abierto ──
+  const ataque = juego.ataque ?? null
+  const atacante = unidades.find(u => u.instanciaId === ataque?.atacanteId) ?? null
+  const blanco = unidades.find(u => u.instanciaId === ataque?.blancoId) ?? null
+  const modo = ataque?.modo
+  const ctx = useMemo(() => (modo ? { ...reglas, modo } : null), [reglas, modo])
+  const blancos = useMemo(
+    () => (atacante && ctx && !blanco ? new Set(blancosDe(atacante, ctx).map(u => u.instanciaId)) : undefined),
+    [atacante, ctx, blanco]
+  )
+
   const aptitudes = useMemo(
     () =>
       new Map(
         unidades
           .filter(u => u.bando === 'propio' && estaViva(u))
-          .map(u => [u.instanciaId, aptitud(u, fase, unidades, terreno)])
+          .map(u => [u.instanciaId, aptitud(u, fase, reglas)])
       ),
-    [unidades, fase, terreno]
+    [unidades, fase, reglas]
   )
   const pendientes = tuTurno
     ? unidades.filter(u => aptitudes.get(u.instanciaId)?.apta && !estaHecha(estadoFase[u.instanciaId]))
@@ -83,17 +100,49 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
 
   /** Las que se pueden arrastrar ahora. */
   const arrastrable = (u: UnidadEnMesa): boolean => {
+    if (ataque) return false
     if (!tuTurno) return u.bando === 'oponente' && (fase === 'movimiento' || fase === 'carga')
     if (u.bando !== 'propio' || hechas.has(u.instanciaId)) return false
     return fase === 'movimiento' || (fase === 'carga' && estadoFase[u.instanciaId]?.accion === 'carga')
   }
   const bloqueadas = new Set(unidades.filter(u => !arrastrable(u)).map(u => u.instanciaId))
 
+  /** Con un ataque abierto se apaga todo lo que no participa. */
+  const fueraDeFoco = ataque
+    ? new Set(
+        unidades
+          .map(u => u.instanciaId)
+          .filter(id => id !== ataque.atacanteId && id !== ataque.blancoId && !blancos?.has(id))
+      )
+    : hechas
+
   const unidadSel = unidades.find(u => u.instanciaId === seleccionada && estaViva(u)) ?? null
 
   function elegir(id: string | null) {
     setAviso(null)
+    if (ataque) {
+      if (!blanco && id) elegirBlanco(id)
+      return
+    }
     setSeleccionada(id)
+  }
+
+  /** Con un ataque abierto, tocar el mapa es elegir el blanco. */
+  function elegirBlanco(id: string) {
+    const u = unidades.find(x => x.instanciaId === id)
+    if (!u || !atacante || !ctx || id === atacante.instanciaId) return
+    if (u.bando === atacante.bando) {
+      setAviso(`Primero cierra el ataque de ${nombreDe(atacante)}: elige un enemigo, o cancela.`)
+      return
+    }
+    const motivo = motivoNoBlanco(atacante, u, ctx)
+    if (motivo) setAviso(`${nombreDe(u)}: ${motivo}`)
+    else despachar({ tipo: 'elegirBlanco', blancoId: id })
+  }
+
+  function atacar(u: UnidadEnMesa, conModo: 'disparo' | 'combate') {
+    setAviso(null)
+    despachar({ tipo: 'iniciarAtaque', atacanteId: u.instanciaId, modo: conModo })
   }
 
   function irA(id: string) {
@@ -170,7 +219,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
       }
       case 'disparo':
         return [
-          { etiqueta: 'Disparó', hacer: () => marcar(id, { accion: 'disparo', resumen: 'Disparó' }) },
+          { etiqueta: 'Disparar', hacer: () => atacar(u, 'disparo') },
           { etiqueta: 'Pasa', hacer: () => marcar(id, { accion: 'paso', resumen: 'No disparó' }) },
         ]
       case 'carga':
@@ -181,7 +230,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
               { etiqueta: 'Pasa', hacer: () => marcar(id, { accion: 'paso', resumen: 'No cargó' }) },
             ]
       case 'combate':
-        return [{ etiqueta: 'Combatió', hacer: () => marcar(id, { accion: 'combatio', resumen: 'Combatió' }) }]
+        return [
+          { etiqueta: 'Combatir', hacer: () => atacar(u, 'combate') },
+          { etiqueta: 'Pasa', hacer: () => marcar(id, { accion: 'paso', resumen: 'No combatió' }) },
+        ]
       case 'final':
         return []
     }
@@ -220,7 +272,13 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     if (e && estaHecha(e)) return `${e.resumen ?? 'Ya actuó'}. Para cambiarlo, deshaz.`
     return aptitudes.get(u.instanciaId)?.texto ?? null
   }
-  const guia = tuTurno
+  const guia = ataque && atacante
+    ? blanco
+      ? `Resuelve el ataque de ${nombreDe(atacante)} y ciérralo para seguir.`
+      : blancos?.size
+        ? `${ataque.resumenes.length > 0 ? 'Elige otro blanco para' : ataque.modo === 'disparo' ? 'Dispara' : 'Combate'} ${nombreDe(atacante)}: toca un enemigo marcado en rojo.`
+        : `${nombreDe(atacante)} no tiene más blancos.`
+    : tuTurno
     ? GUIA_FASE[fase][pendientes.length > 0 ? 'tuya' : 'vacia']
     : fase === 'movimiento' || fase === 'carga'
       ? 'Por ahora, arrastra tú las fichas de la IA. Su turno guiado es lo próximo.'
@@ -269,7 +327,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
       </header>
 
       <div className={styles.guia}>
-        {pendientes.length > 0 && (
+        {!ataque && pendientes.length > 0 && (
           <button className={styles.contador} onClick={siguientePendiente} aria-label="Ir a la siguiente unidad pendiente">
             {pendientes.length === 1 ? 'falta 1' : `faltan ${pendientes.length}`}
           </button>
@@ -277,9 +335,23 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         <span className={aviso ? styles.aviso : styles.texto} aria-live="polite">
           {aviso ?? guia}
         </span>
-        <button className={styles.siguiente} onClick={siguienteFase}>
-          {fase === 'final' ? 'Pasar el turno' : 'Siguiente fase'}
-        </button>
+        {!ataque ? (
+          <button className={styles.siguiente} onClick={siguienteFase}>
+            {fase === 'final' ? 'Pasar el turno' : 'Siguiente fase'}
+          </button>
+        ) : (
+          !blanco && (
+            <button
+              className={styles.siguiente}
+              onClick={() => {
+                setAviso(null)
+                despachar({ tipo: 'terminarAtaque' })
+              }}
+            >
+              {ataque.resumenes.length > 0 ? 'Cerrar ataque' : 'Cancelar'}
+            </button>
+          )
+        )}
       </div>
 
       <div className={styles.mapa}>
@@ -297,15 +369,16 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           distanciaIman={fase === 'carga' ? 1 : FUERA_DE_AMENAZA}
           ajusteFino
           radioToquePx={radioToquePx}
-          seleccionada={seleccionada}
+          seleccionada={ataque?.atacanteId ?? seleccionada}
           destacar={destacar}
           encuadrarSenal={encuadrar}
           bloqueadas={bloqueadas}
-          atenuadas={hechas}
+          atenuadas={fueraDeFoco}
+          blancos={blancos}
           movimientoDe={alcanceDeMovimiento}
           // El mapa no dibuja esto mientras arrastras ni con un movimiento por confirmar.
           sobreSeleccion={({ centro, radioPx, ancho, alto }) =>
-            unidadSel && !leyenda ? (
+            unidadSel && !leyenda && !ataque ? (
               <>
                 <Radial opciones={opcionesDe(unidadSel)} centro={centro} radioPx={radioPx} ancho={ancho} />
                 <PanelUnidad
@@ -326,11 +399,32 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           onMover={mover}
           onEscala={() => {}}
         />
+        {ataque && atacante && blanco && ctx && (
+          <PanelAtaque
+            key={`${atacante.instanciaId}-${blanco.instanciaId}-${ataque.resumenes.length}`}
+            atacante={atacante}
+            blanco={blanco}
+            ctx={ctx}
+            recorrido={juego.recorrido?.[atacante.instanciaId] ?? 0}
+            usadas={ataque.usadas}
+            recordadas={juego.armasDe?.[`${atacante.instanciaId}:${ataque.modo}`]}
+            onCambiarBlanco={() => despachar({ tipo: 'elegirBlanco', blancoId: null })}
+            onCerrar={r => {
+              const armas = armasDe(resolverUnidad(atacante)!, ataque.modo)
+              despachar({
+                tipo: 'resolverAtaque',
+                ...r,
+                unicas: armas.flatMap((a, i) => (esUnica(a) && r.usos[i] > 0 ? [`${atacante.instanciaId}:${i}`] : [])),
+              })
+            }}
+          />
+        )}
         {leyenda && (
           <Leyenda
             unidades={unidades}
             seleccionada={seleccionada}
             onElegir={id => {
+              // Con un ataque abierto, elegir en la lista también elige el blanco.
               irA(id)
               setLeyenda(false)
             }}

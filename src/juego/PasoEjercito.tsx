@@ -231,7 +231,9 @@ function Editor(props: { inicial: ListaEjercito; onCancelar: () => void; onGuard
                 </span>
                 <span className={styles.unidadTexto}>
                   <span className={styles.unidadNombre}>{u.nombre}</span>
-                  <span className={styles.unidadPts}>{u.pts} pts</span>
+                  <span className={styles.unidadPts}>
+                    {miniaturasPorDefecto(u)} {miniaturasPorDefecto(u) === 1 ? 'miniatura' : 'miniaturas'} · {u.pts} pts
+                  </span>
                 </span>
                 <span className={styles.contador}>
                   <button className={styles.botonContador} disabled={n === 0} onClick={() => quitar(u.id)} aria-label={`Quitar ${u.nombre}`}>

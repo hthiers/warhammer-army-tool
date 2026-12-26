@@ -87,6 +87,18 @@ export interface EstadoUnidadFase {
   resumen?: string
 }
 
+/** Ataque abierto: hasta cerrarlo no se puede actuar con otra unidad ni pasar de fase. */
+export interface AtaqueEnCurso {
+  atacanteId: string
+  modo: 'disparo' | 'combate'
+  /** null mientras se espera que el jugador elija el blanco en el mapa. */
+  blancoId: string | null
+  /** Miniaturas que ya atacaron con cada arma, si reparte entre varios blancos. */
+  usadas: number[]
+  /** Un resumen por blanco ya resuelto. */
+  resumenes: string[]
+}
+
 export interface Partida {
   id: string
   /** ISO 8601. */
@@ -118,6 +130,15 @@ export interface Partida {
     secundariasActivas: Record<Lado, string[]>
     /** Por instanciaId; se vacía al cambiar de fase. */
     estadoFase: Record<string, EstadoUnidadFase>
+
+    // Opcionales: las partidas guardadas antes no los traen.
+    ataque?: AtaqueEnCurso | null
+    /** Miniaturas por arma en su último ataque, por `instanciaId:modo`. */
+    armasDe?: Record<string, number[]>
+    /** Armas de Disparo Único gastadas, como `instanciaId:índice`. */
+    unicas?: string[]
+    /** Pulgadas que movió cada unidad en el turno. */
+    recorrido?: Record<string, number>
   }
 
   /** Turno enemigo en curso: el plan y en qué acción va, para retomarlo si la app se

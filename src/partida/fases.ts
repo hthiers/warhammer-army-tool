@@ -1,6 +1,8 @@
 import type { Unidad } from '../types'
-import type { Fase, MarcaEstado, Terreno, UnidadEnMesa } from '../types/tablero'
-import { ZONA_AMENAZA, alcanceArma, distancia, lineaDeVision } from '../engine/geometria'
+import type { Fase, MarcaEstado, UnidadEnMesa } from '../types/tablero'
+import type { Contexto } from '../engine/ataque'
+import { blancosDe, enCampo, estaViva, trabadaCon } from '../engine/ataque'
+import { distancia } from '../engine/geometria'
 import { heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import type { EstadoUnidadFase } from './tipos'
@@ -13,12 +15,7 @@ import type { EstadoUnidadFase } from './tipos'
 /** Distancia máxima para declarar una carga. */
 const DISTANCIA_CARGA = 12
 
-export const estaViva = (u: UnidadEnMesa) => !u.marcas.includes('destruida')
-const enCampo = (u: UnidadEnMesa) => estaViva(u) && !u.marcas.includes('en_reserva')
-
-export function trabadaCon(u: UnidadEnMesa, unidades: UnidadEnMesa[]): UnidadEnMesa[] {
-  return unidades.filter(e => e.bando !== u.bando && enCampo(e) && distancia(u, e) <= ZONA_AMENAZA)
-}
+export { estaViva, trabadaCon }
 
 export function aMitadDeEfectivos(u: UnidadEnMesa, perfil: Unidad): boolean {
   const iniciales = u.miniaturasIniciales ?? u.miniaturas
@@ -47,7 +44,8 @@ export interface Aptitud {
 const no = (texto: string): Aptitud => ({ apta: false, texto })
 const si = (texto: string): Aptitud => ({ apta: true, texto })
 
-export function aptitud(u: UnidadEnMesa, fase: Fase, unidades: UnidadEnMesa[], terreno: Terreno[]): Aptitud {
+export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>): Aptitud {
+  const { unidades } = ctx
   const perfil = resolverUnidad(u)
   if (!perfil || !enCampo(u)) return no('No está en el campo de batalla.')
   const trabas = trabadaCon(u, unidades)
@@ -81,18 +79,10 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, unidades: UnidadEnMesa[], t
         const grande = perfil.palabrasClave.some(k => k === 'Monstruo' || k === 'Vehículo')
         if (avanzo) return no('Está trabada y avanzó: no puede disparar.')
         if (!grande && !tieneArma(perfil, A_QUEMARROPA)) return no('Está trabada y no tiene armas de Pistola.')
-        return si(`Trabada: dispara a quemarropa${grande ? '' : ', solo con Pistola y a quien la traba'}.`)
       }
-      const armas = avanzo ? perfil.distancia.filter(a => ASALTO.test(a.especial ?? '')) : perfil.distancia
-      const alcance = Math.max(0, ...armas.map(a => alcanceArma(a.rango)).filter((r): r is number => typeof r === 'number'))
-      const indirecta = tieneArma(perfil, /indirect/i)
-      const blancos = unidades.filter(
-        e => e.bando !== u.bando && enCampo(e) && distancia(u, e) <= alcance && (indirecta || lineaDeVision(u, e, terreno))
-      )
-      if (blancos.length === 0) return no('No tiene enemigos visibles a su alcance.')
-      return si(
-        `${blancos.length} ${blancos.length === 1 ? 'blanco' : 'blancos'} a tiro. Tira sus dados y descuenta las heridas tocando al enemigo.`
-      )
+      const n = blancosDe(u, { ...ctx, modo: 'disparo' }).length
+      if (n === 0) return no('No tiene enemigos visibles a su alcance.')
+      return si(`${n} ${n === 1 ? 'blanco' : 'blancos'} a tiro. Toca «Disparar» y elige a quién.`)
     }
 
     case 'carga': {
@@ -106,7 +96,7 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, unidades: UnidadEnMesa[], t
 
     case 'combate':
       if (trabada || u.marcas.includes('ha_cargado')) {
-        return si('Combate: tira sus dados y descuenta las heridas tocando al enemigo.')
+        return si('Toca «Combatir» y elige a quién ataca.')
       }
       return no('No está trabada: no combate.')
 
@@ -135,6 +125,5 @@ export const GUIA_FASE: Record<Fase, { tuya: string; vacia: string }> = {
 export const MARCA_DE_ACCION: Partial<Record<EstadoUnidadFase['accion'], MarcaEstado>> = {
   avanza: 'avanzada',
   retrocedio: 'retrocedida',
-  disparo: 'ha_disparado',
   cargo: 'ha_cargado',
 }

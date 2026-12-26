@@ -76,6 +76,8 @@ interface Props {
   bloqueadas?: Set<string>
   /** Fichas que ya actuaron en la fase: se dibujan apagadas. */
   atenuadas?: Set<string>
+  /** Fichas que se pueden elegir como blanco: llevan un anillo que late. */
+  blancos?: Set<string>
   /** Movimiento máximo según la acción elegida (p. ej. avanzar suma el D6). */
   movimientoDe?: (id: string) => number
   /** Contenido extra en la barra de ajuste fino, antes de confirmar. */
@@ -167,6 +169,7 @@ export function MapaJuego(props: Props) {
     onEscala,
     bloqueadas,
     atenuadas,
+    blancos,
     movimientoDe,
     extraAjuste,
     sobreSeleccion,
@@ -858,6 +861,7 @@ export function MapaJuego(props: Props) {
                     </g>
                   )
                 })()}
+                {blancos?.has(u.instanciaId) && <circle cx={c.x} cy={c.y} r={rs + 9} className={styles.blanco} />}
                 {destacar?.id === u.instanciaId && (
                   <circle key={destacar.n} cx={c.x} cy={c.y} r={rs + 10} className={styles.destello} />
                 )}
