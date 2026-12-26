@@ -83,12 +83,17 @@ function segmentoCruzaPoligono(a: Punto, b: Punto, poligono: Punto[]): boolean {
  * ruina que ocupas).
  */
 export function lineaDeVision(a: UnidadEnMesa, b: UnidadEnMesa, terreno: Terreno[]): boolean {
+  return lineaDeVisionPuntos(a.pos, b.pos, terreno)
+}
+
+/** Lo mismo entre dos puntos cualesquiera (p. ej. una posición candidata y un objetivo). */
+export function lineaDeVisionPuntos(a: Punto, b: Punto, terreno: Terreno[]): boolean {
   for (const t of terreno) {
     if (!t.bloqueaLdV) continue
     const algunaDentro =
-      puntoEnPoligono(a.pos, t.poligono) || puntoEnPoligono(b.pos, t.poligono)
+      puntoEnPoligono(a, t.poligono) || puntoEnPoligono(b, t.poligono)
     if (algunaDentro) continue
-    if (segmentoCruzaPoligono(a.pos, b.pos, t.poligono)) return false
+    if (segmentoCruzaPoligono(a, b, t.poligono)) return false
   }
   return true
 }

@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Lado } from '../types/tablero'
 import type { Partida } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
 import { desplegarTodo, fueraDeZona } from '../partida/despliegue'
+import { explicarPosicion, sugerirUbicaciones } from '../partida/sugerencia'
 import { MapaJuego } from '../mapa/MapaJuego'
 import { TOQUE_MIN_MM, cargarDispositivo, pxPorMm } from '../mapa/dispositivos'
 import styles from './PasoDespliegue.module.css'
@@ -9,25 +11,33 @@ import styles from './PasoDespliegue.module.css'
 // ─── Paso «Despliegue» ───────────────────────────────────────────────────────
 //
 // Al entrar, ambos ejércitos aparecen dentro de sus zonas. Arrastras las tuyas a
-// donde las pusiste en la mesa real; las de la IA quedan fijas (su propuesta).
+// donde las pusiste en la mesa real, o partes de las ubicaciones sugeridas; las de la
+// IA quedan fijas, donde las propone el mismo método. Tocar una ficha explica qué
+// ofrece su posición.
 
 interface Props {
   partida: Partida
+  puedeDeshacer: boolean
   despachar: (a: AccionEstado) => void
 }
 
-export function PasoDespliegue({ partida, despachar }: Props) {
+export function PasoDespliegue({ partida, puedeDeshacer, despachar }: Props) {
   const [seleccionada, setSeleccionada] = useState<string | null>(null)
   const [encuadrar, setEncuadrar] = useState(0)
   const radioToquePx = useMemo(() => (TOQUE_MIN_MM * pxPorMm(cargarDispositivo())) / 2, [])
 
   const vacia = partida.mesa.unidades.length === 0
+  // Una sola vez por visita: StrictMode repite el efecto y dejaría un paso de deshacer
+  // que no cambia nada.
+  const desplegada = useRef(false)
   useEffect(() => {
-    if (!vacia) return
+    if (!vacia || desplegada.current) return
     const unidades = desplegarTodo(partida)
     // Sin ejércitos no hay nada que colocar; despachar igual volvería a disparar
     // este efecto en un ciclo.
-    if (unidades.length > 0) despachar({ tipo: 'colocarUnidades', unidades })
+    if (unidades.length === 0) return
+    desplegada.current = true
+    despachar({ tipo: 'colocarUnidades', unidades })
   }, [vacia, partida, despachar])
 
   const enemigas = useMemo(
@@ -35,6 +45,40 @@ export function PasoDespliegue({ partida, despachar }: Props) {
     [partida.mesa.unidades]
   )
   const fuera = fueraDeZona(partida)
+
+  const explicacion = useMemo(() => {
+    const u = partida.mesa.unidades.find(x => x.instanciaId === seleccionada)
+    return u ? explicarPosicion(partida, u) : null
+  }, [partida, seleccionada])
+
+  // Resultado del último botón de ubicar; se va al tocar una ficha.
+  const [aviso, setAviso] = useState<string | null>(null)
+  const ubicar = (bando: Lado) => {
+    const ia = bando === 'oponente'
+    const suyas = partida.mesa.unidades.filter(u => u.bando === bando)
+    const sugeridas = sugerirUbicaciones(partida, bando, suyas)
+    setSeleccionada(null)
+    if (!sugeridas) {
+      setAviso(
+        ia
+          ? 'La IA no encontró lugar para todas sus unidades en su zona: quedan donde estaban.'
+          : 'No encontré lugar para todas tus unidades en la zona. Ubícalas a mano.'
+      )
+      return
+    }
+    const porId = new Map(sugeridas.map(u => [u.instanciaId, u]))
+    const movidas = suyas.filter(u => {
+      const { pos } = porId.get(u.instanciaId)!
+      return pos.x !== u.pos.x || pos.y !== u.pos.y
+    }).length
+    // Si ya están ahí, no se gasta un paso de deshacer.
+    if (movidas === 0) {
+      setAviso(ia ? 'La IA ya está en sus mejores ubicaciones.' : 'Tus unidades ya están en las ubicaciones sugeridas.')
+      return
+    }
+    setAviso(`${ia ? 'La IA ubicó sus unidades' : 'Tus unidades están en las ubicaciones sugeridas'}. Toca una ficha para ver por qué quedó ahí.`)
+    despachar({ tipo: 'colocarUnidades', unidades: partida.mesa.unidades.map(u => porId.get(u.instanciaId) ?? u) })
+  }
 
   return (
     <div className={styles.paso}>
@@ -45,6 +89,15 @@ export function PasoDespliegue({ partida, despachar }: Props) {
             : 'Todas tus unidades están en tu zona'}
         </span>
         <span className={styles.espacio} />
+        <button className={styles.principal} onClick={() => ubicar('propio')}>
+          Ubicar mis unidades
+        </button>
+        <button className={styles.principalIA} onClick={() => ubicar('oponente')}>
+          Ubicar unidades de la IA
+        </button>
+        <button className={styles.boton} disabled={!puedeDeshacer} onClick={() => { setAviso(null); despachar({ tipo: 'deshacer' }) }}>
+          Deshacer
+        </button>
         <button className={styles.boton} onClick={() => setEncuadrar(n => n + 1)}>
           Ver mesa entera
         </button>
@@ -54,6 +107,20 @@ export function PasoDespliegue({ partida, despachar }: Props) {
         >
           Recolocar todo
         </button>
+      </div>
+
+      <div className={styles.explicacion} aria-live="polite">
+        {aviso ? (
+          aviso
+        ) : explicacion ? (
+          <>
+            <strong>{explicacion.nombre}</strong> · {explicacion.busca}
+            <br />
+            Aquí: {explicacion.hechos.join(' · ')}
+          </>
+        ) : (
+          'Toca una ficha, tuya o de la IA, para ver qué ofrece su posición.'
+        )}
       </div>
 
       <div className={styles.mapa}>
@@ -74,7 +141,10 @@ export function PasoDespliegue({ partida, despachar }: Props) {
           destacar={null}
           encuadrarSenal={encuadrar}
           bloqueadas={enemigas}
-          onSeleccionar={setSeleccionada}
+          onSeleccionar={id => {
+            setAviso(null)
+            setSeleccionada(id)
+          }}
           onMover={(id, pos) => despachar({ tipo: 'moverUnidad', instanciaId: id, pos })}
           onEscala={() => {}}
         />

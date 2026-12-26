@@ -18,6 +18,14 @@ npm run dev
 
 La app queda disponible en `http://localhost:5173`.
 
+Para usarla desde la tablet: `npm run dev -- --host`.
+
+## Base de datos
+
+Las listas y partidas se guardan en `datos/warhammer.db` (SQLite), que se crea sola al
+levantar la app y no se sube a git. Para respaldarla, detén el servidor y copia la carpeta
+`datos/`. El código está en `servidor/`.
+
 ## Build para producción
 
 ```bash

@@ -5,18 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "build:standalone": "tsc && vite build && echo '\n\u2713 Archivo listo: dist/index.html'",
+    "build": "tsc && tsc -p servidor && vite build",
+    "build:standalone": "tsc && vite build && echo '\n✓ Archivo listo: dist/index.html'",
     "preview": "vite preview",
     "spike:arbitro": "tsx --env-file-if-exists=.env scripts/spike-arbitro.ts",
     "check:reglas": "tsx scripts/check-reglas.ts"
   },
   "dependencies": {
+    "better-sqlite3": "^12.11.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.1.2",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",

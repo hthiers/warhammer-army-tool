@@ -3,6 +3,7 @@ import type { Unidad } from '../../types'
 export const UNIDADES: Unidad[] = [
   {
     id: 'capitanExterminador',
+    rolIA: 'mando',
     nombre: 'Capitán con Armadura Exterminador',
     pts: 85,
     color: '#4A6FA5',
@@ -51,6 +52,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'tenientePrimaris',
+    rolIA: 'mando',
     nombre: 'Teniente Primaris',
     pts: 45,
     color: '#3A5F8A',
@@ -106,6 +108,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'intercesorAsalto',
+    rolIA: 'linea',
     nombre: 'Escuadra de Intercesores de Asalto',
     pts: 75,
     color: '#2E6DA4',
@@ -137,6 +140,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'erradicadores',
+    rolIA: 'disparo',
     nombre: 'Escuadra de Erradicadores',
     pts: 90,
     color: '#1A5C8A',
@@ -160,6 +164,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'exterminadores',
+    rolIA: 'asalto',
     nombre: 'Escuadra de Exterminadores',
     pts: 160,
     color: '#2A4A7A',
@@ -191,6 +196,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'quadInvader',
+    rolIA: 'disparo',
     nombre: 'Quad Invader',
     pts: 60,
     color: '#4A7A5A',
@@ -215,6 +221,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'batidores',
+    rolIA: 'asalto',
     nombre: 'Escuadra de Batidores',
     pts: 70,
     color: '#3A7A5A',
@@ -240,6 +247,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'dreadnoughtBallistus',
+    rolIA: 'disparo',
     nombre: 'Dreadnought Ballistus',
     pts: 150,
     color: '#2A4A6A',
@@ -272,6 +280,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'firestrike',
+    rolIA: 'disparo',
     nombre: 'Servotorretas Firestrike',
     pts: 75,
     color: '#7A3A2A',
@@ -294,6 +303,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'bibliotecario',
+    rolIA: 'mando',
     nombre: 'Bibliotecario',
     pts: 60,
     activo: false,
@@ -335,6 +345,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'veteranosVanguardia',
+    rolIA: 'asalto',
     nombre: 'Escuadra de Veteranos de Vanguardia',
     pts: 100,
     activo: false,
@@ -363,6 +374,7 @@ export const UNIDADES: Unidad[] = [
   },
   {
     id: 'landSpeeder',
+    rolIA: 'disparo',
     nombre: 'Land Speeder',
     pts: 95,
     activo: false,

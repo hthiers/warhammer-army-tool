@@ -98,3 +98,63 @@
   font-size: 15px;
   color: var(--text-tertiary);
 }
+
+.otras {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.tituloOtras {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.otra {
+  display: flex;
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.abrir {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 16px 14px;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+}
+
+.borrar {
+  min-width: 80px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #b23a3a;
+  background: none;
+  border: none;
+  border-left: var(--border);
+}
+
+.error,
+.sinConexion {
+  margin: 0;
+  font-size: 15px;
+  color: #b23a3a;
+}
+
+.conexion {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-tertiary);
+}

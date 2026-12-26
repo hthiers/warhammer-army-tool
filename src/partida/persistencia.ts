@@ -1,5 +1,6 @@
-import type { ListaEjercito } from './tipos'
+import type { ListaEjercito, Partida } from './tipos'
 import type { EstadoPartida } from './reducer'
+import type { Borrada } from './sincronizacion'
 
 // ─── Guardado en localStorage ────────────────────────────────────────────────
 //
@@ -9,10 +10,15 @@ import type { EstadoPartida } from './reducer'
 //
 // Versionado: si cambia la forma de `Partida`, se sube VERSION y se agrega una
 // migración en `migrar`. Una versión desconocida se descarta en vez de romper.
+//
+// Es la copia de este dispositivo; la definitiva está en la base de datos (ver
+// sincronizacion.ts). Aquí también se anota lo que falta por subir.
 
 const CLAVE_PARTIDA = 'wh40k-partida'
 const CLAVE_LISTAS = 'wh40k-listas'
-const VERSION = 1
+const CLAVE_PENDIENTES = 'wh40k-partidas-pendientes'
+const CLAVE_LISTAS_BORRADAS = 'wh40k-listas-borradas'
+export const VERSION = 1
 
 interface Guardado<T> {
   version: number
@@ -62,4 +68,26 @@ export function cargarListas(): ListaEjercito[] {
 
 export function guardarListas(listas: ListaEjercito[]): void {
   escribir(CLAVE_LISTAS, listas)
+}
+
+/** Partidas y borrados que aún no llegan a la base de datos. */
+export interface Pendientes {
+  partidas: Partida[]
+  borradas: Borrada[]
+}
+
+export function cargarPendientes(): Pendientes {
+  return leer<Pendientes>(CLAVE_PENDIENTES) ?? { partidas: [], borradas: [] }
+}
+
+export function guardarPendientes(p: Pendientes): void {
+  escribir(CLAVE_PENDIENTES, p)
+}
+
+export function cargarListasBorradas(): Borrada[] {
+  return leer<Borrada[]>(CLAVE_LISTAS_BORRADAS) ?? []
+}
+
+export function guardarListasBorradas(b: Borrada[]): void {
+  escribir(CLAVE_LISTAS_BORRADAS, b)
 }

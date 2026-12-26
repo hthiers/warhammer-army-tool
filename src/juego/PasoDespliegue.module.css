@@ -29,7 +29,9 @@
   flex: 1;
 }
 
-.boton {
+.boton,
+.principal,
+.principalIA {
   min-height: 48px;
   padding: 0 16px;
   font-size: 15px;
@@ -38,6 +40,30 @@
   background: var(--bg-secondary);
   border: var(--border);
   border-radius: var(--radius-md);
+}
+
+.boton:disabled {
+  opacity: 0.35;
+}
+
+.principal {
+  color: #fff;
+  background: #2f6fb5;
+  border-color: #2f6fb5;
+}
+
+.principalIA {
+  color: #fff;
+  background: #b23a3a;
+  border-color: #b23a3a;
+}
+
+/* Alto reservado para tres líneas: al tocar una ficha, el mapa no salta. */
+.explicacion {
+  min-height: 66px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text);
 }
 
 /* El mapa necesita un alto fijo: el contenedor del MapaJuego ocupa el 100 %. En

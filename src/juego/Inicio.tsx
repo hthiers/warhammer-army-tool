@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import type { Partida, PasoPreparar } from '../partida/tipos'
+import type { PasoPreparar } from '../partida/tipos'
+import type { ResumenPartida } from '../partida/sincronizacion'
+import type { Conexion } from '../partida/usePartida'
 import { FACCIONES_MAP } from '../data/facciones'
 import { Dialogo } from './Dialogo'
 import styles from './Inicio.module.css'
 
 // ─── Inicio ──────────────────────────────────────────────────────────────────
 //
-// Lo primero al abrir la app: continuar la partida guardada o empezar otra. Nada
-// más, para que el camino a la mesa sea de un toque.
+// Lo primero al abrir la app: continuar la partida en curso, empezar otra o retomar
+// una guardada en la base de datos, también desde otro dispositivo.
 
 const NOMBRE_PASO: Record<PasoPreparar, string> = {
   ejercito: 'tu ejército',
@@ -40,7 +42,7 @@ function haceCuanto(iso: string, ahora = Date.now()): string {
   return `el ${d.getDate()}/${d.getMonth() + 1}`
 }
 
-function Resumen({ partida }: { partida: Partida }) {
+function Resumen({ partida }: { partida: ResumenPartida }) {
   const propia = nombreFaccion(partida.preparacion.ejercito?.faccionId)
   const enemiga = nombreFaccion(partida.preparacion.enemigo?.faccionId)
   const titulo =
@@ -62,15 +64,28 @@ function Resumen({ partida }: { partida: Partida }) {
   )
 }
 
-interface Props {
-  partida: Partida | null
-  onContinuar: () => void
-  onNueva: () => void
+const TEXTO_CONEXION: Record<Conexion, string> = {
+  conectando: 'Conectando con la base de datos…',
+  conectado: 'Tus listas y partidas se guardan en la base de datos',
+  'sin-conexion': 'Sin conexión con la base de datos: se guarda en este dispositivo y se sube al volver',
 }
 
-export function Inicio({ partida, onContinuar, onNueva }: Props) {
-  const [confirmando, setConfirmando] = useState(false)
+interface Props {
+  partida: ResumenPartida | null
+  /** Todas las partidas guardadas, incluida la en curso. */
+  guardadas: ResumenPartida[]
+  conexion: Conexion
+  onContinuar: () => void
+  onNueva: () => void
+  onAbrir: (id: string) => Promise<boolean>
+  onBorrar: (id: string) => void
+}
+
+export function Inicio({ partida, guardadas, conexion, onContinuar, onNueva, onAbrir, onBorrar }: Props) {
+  const [borrando, setBorrando] = useState<ResumenPartida | null>(null)
+  const [noAbrio, setNoAbrio] = useState(false)
   const enCurso = partida && partida.etapa !== 'terminada' ? partida : null
+  const otras = guardadas.filter(p => p.id !== enCurso?.id)
 
   return (
     <div className={styles.pantalla}>
@@ -87,32 +102,49 @@ export function Inicio({ partida, onContinuar, onNueva }: Props) {
           </button>
         )}
 
-        <button
-          className={enCurso ? styles.nuevaSecundaria : styles.nueva}
-          onClick={() => (enCurso ? setConfirmando(true) : onNueva())}
-        >
+        <button className={enCurso ? styles.nuevaSecundaria : styles.nueva} onClick={onNueva}>
           Nueva partida
         </button>
 
+        {otras.length > 0 && (
+          <section className={styles.otras}>
+            <h2 className={styles.tituloOtras}>Otras partidas</h2>
+            {noAbrio && (
+              <p className={styles.error}>No se pudo abrir: esa partida está en la base de datos y no hay conexión.</p>
+            )}
+            {otras.map(p => (
+              <div key={p.id} className={styles.otra}>
+                <button className={styles.abrir} onClick={async () => setNoAbrio(!(await onAbrir(p.id)))}>
+                  <Resumen partida={p} />
+                </button>
+                <button className={styles.borrar} onClick={() => setBorrando(p)}>
+                  Borrar
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+
         <footer className={styles.pie}>
+          <p className={conexion === 'sin-conexion' ? styles.sinConexion : styles.conexion}>{TEXTO_CONEXION[conexion]}</p>
           <a href="?clasico" className={styles.enlace}>
             Interfaz clásica
           </a>
         </footer>
       </main>
 
-      {confirmando && (
+      {borrando && (
         <Dialogo
-          titulo="¿Empezar una partida nueva?"
-          confirmar="Empezar nueva"
+          titulo="¿Borrar esta partida?"
+          confirmar="Borrar"
           peligroso
-          onCancelar={() => setConfirmando(false)}
+          onCancelar={() => setBorrando(null)}
           onConfirmar={() => {
-            setConfirmando(false)
-            onNueva()
+            onBorrar(borrando.id)
+            setBorrando(null)
           }}
         >
-          La partida en curso se pierde. Tus listas de ejército guardadas no se tocan.
+          Se borra de todos tus dispositivos y no se puede recuperar. Tus listas de ejército no se tocan.
         </Dialogo>
       )}
     </div>

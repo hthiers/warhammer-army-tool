@@ -407,9 +407,34 @@ ejércitos desplegados, sin pasar por la interfaz actual.
   `src/mapa/`. Jugar tiene una base: barra de ronda/turno/fase, deshacer, siguiente
   fase y mover tus fichas en tu fase de movimiento.
 
+**Ubicaciones sugeridas (2026-12-26):** `src/partida/sugerencia.ts` ubica un ejército
+según el rol de cada unidad (`rolIA`), con objetivos, línea de visión, cobertura,
+alcance, unidades adjuntas, disposición de la fuerza y quién empieza. Es un algoritmo
+local, no un LLM. La IA lo usa al entrar al paso y con «Ubicar unidades de la IA»; tú, con
+«Ubicar mis unidades». Ambos se pueden deshacer. No mira las unidades del rival. Tocar una ficha explica su posición. En la
+etapa 4, el puntaje puede reusarse para mover, y un LLM elegir la intención general.
+Aún no cubre reservas, Infiltradores ni Despliegue rápido.
+
 Pendiente: el mapa nuevo aún usa 44 × 60 fijo en su cámara; hay que pasarle
 `MedidasMesa` y la vista de `src/components/Tablero/vista.ts` cuando exista una misión
 de otro tamaño.
+
+### Base de datos (2026-12-26)
+
+Decisión: SQLite desde ahora, pensando en jugar con amigos, coop contra la IA y campañas.
+- `servidor/`: `bd.ts` (esquema y migraciones), `api.ts` y `plugin.ts`, que la monta en el
+  mismo `npm run dev` y `preview`. El archivo es `datos/warhammer.db`, fuera de git.
+- El dispositivo juega con su copia local y sincroniza (`src/partida/sincronizacion.ts`);
+  sin conexión, lo pendiente se sube después. Gana la versión más reciente.
+- Inicio muestra todas las partidas guardadas; empezar una nueva ya no pierde la anterior.
+
+Lo que falta, cuando toque:
+- **Campañas:** tabla propia, con partidas que apuntan a su campaña, historia y avances.
+- **Amigos y coop:** usuarios, y dueños de listas y partidas. El modelo de hoy tiene un
+  solo jugador (`propio`) contra `oponente`. Dos personas en la misma partida a la vez
+  necesitan compartir acciones en vivo, no «gana la más reciente».
+- **Publicarla fuera de casa:** un servidor propio y cuentas. Hoy la API no pide clave:
+  sirve solo para la red de la casa.
 
 ## Etapa 3 — Modo Jugar
 

@@ -1,17 +1,17 @@
-import type { Lado, MedidasMesa, Punto, Rol, UnidadEnMesa, ZonaDespliegue } from '../types/tablero'
+import type { Lado, MedidasMesa, Punto, UnidadEnMesa, ZonaDespliegue } from '../types/tablero'
 import { FACCIONES_MAP } from '../data/facciones'
-import { radioPorMiniaturas, rolDeLado } from '../data/tablero/estadoTablero'
+import { radioPorMiniaturas } from '../data/tablero/estadoTablero'
 import { puntoEnPoligono } from '../engine/geometria'
 import type { EjercitoPartida, Partida } from './tipos'
+import { HOLGURA, cabeEnZona, caja, zonaDe } from './zonas'
+import { sugerirUbicaciones } from './sugerencia'
 
 // ─── Despliegue inicial ──────────────────────────────────────────────────────
 //
-// Coloca cada ejército dentro de su zona, sin superponer fichas, empezando por el
-// borde propio. Es un punto de partida: tú ajustas las tuyas arrastrando; las de la
-// IA quedan como las propone.
+// Coloca cada ejército dentro de su zona, sin superponer fichas. Las tuyas parten en
+// filas desde tu borde y las ajustas arrastrando (o con las ubicaciones sugeridas);
+// la IA usa siempre las sugeridas para su bando (ver sugerencia.ts).
 
-/** Separación mínima entre peanas al desplegar, en pulgadas. */
-const HOLGURA = 0.5
 const PASO_BUSQUEDA = 0.5
 
 function unidadesDe(e: EjercitoPartida, bando: Lado): UnidadEnMesa[] {
@@ -36,19 +36,6 @@ function unidadesDe(e: EjercitoPartida, bando: Lado): UnidadEnMesa[] {
       },
     ]
   })
-}
-
-function caja(poligono: Punto[]) {
-  const xs = poligono.map(p => p.x)
-  const ys = poligono.map(p => p.y)
-  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
-}
-
-/** ¿La peana entera cabe en la zona? Se comprueba el centro y cuatro bordes. */
-function cabeEnZona(c: Punto, r: number, zona: Punto[]): boolean {
-  return [c, { x: c.x + r, y: c.y }, { x: c.x - r, y: c.y }, { x: c.x, y: c.y + r }, { x: c.x, y: c.y - r }].every(p =>
-    puntoEnPoligono(p, zona)
-  )
 }
 
 /**
@@ -84,12 +71,7 @@ function colocarEnZona(unidades: UnidadEnMesa[], zona: ZonaDespliegue, medidas: 
   return unidades.map(u => puestas.find(p => p.instanciaId === u.instanciaId)!)
 }
 
-function zonaDe(p: Partida, bando: Lado): ZonaDespliegue | undefined {
-  const rol: Rol = rolDeLado(bando, p.preparacion.mision?.rolPropio ?? 'defensor')
-  return p.mesa.zonas.find(z => z.rol === rol)
-}
-
-/** Ambos ejércitos desplegados en sus zonas. */
+/** Ambos ejércitos desplegados: el tuyo en filas, el de la IA según la sugerencia. */
 export function desplegarTodo(p: Partida): UnidadEnMesa[] {
   const { ejercito, enemigo } = p.preparacion
   const res: UnidadEnMesa[] = []
@@ -100,7 +82,9 @@ export function desplegarTodo(p: Partida): UnidadEnMesa[] {
     if (!e) continue
     const zona = zonaDe(p, bando)
     const us = unidadesDe(e, bando)
-    res.push(...(zona ? colocarEnZona(us, zona, p.mesa.medidas) : us))
+    const enFilas = zona ? colocarEnZona(us, zona, p.mesa.medidas) : us
+    // Si la sugerencia no logra ubicar a todas (zona repleta), quedan las filas.
+    res.push(...((bando === 'oponente' && sugerirUbicaciones(p, bando, us)) || enFilas))
   }
   return res
 }

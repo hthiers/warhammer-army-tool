@@ -233,7 +233,9 @@ export function reducir(estado: EstadoPartida, a: AccionEstado): EstadoPartida {
     case 'deshacer': {
       if (estado.historial.length === 0) return estado
       const historial = estado.historial.slice(0, -1)
-      return { partida: estado.historial[estado.historial.length - 1], historial }
+      // Con fecha de ahora: deshacer es un cambio más, y al sincronizar gana lo más nuevo.
+      const previa = estado.historial[estado.historial.length - 1]
+      return { partida: { ...previa, actualizada: new Date().toISOString() }, historial }
     }
     default: {
       const p = estado.partida

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { usePartida } from '../partida/usePartida'
+import { useBasePartidas, useListas, usePartida } from '../partida/usePartida'
 import { Inicio } from './Inicio'
 import { Preparar } from './Preparar'
 import { Jugar } from './Jugar'
@@ -16,9 +16,12 @@ function aplicarTemaGuardado() {
 }
 
 export function AppJuego() {
-  const { partida, puedeDeshacer, despachar } = usePartida()
+  const { partida, puedeDeshacer, anterior, despachar } = usePartida()
   // Siempre se abre en Inicio, aunque haya partida: un toque en «Continuar» y listo.
   const [enPartida, setEnPartida] = useState(false)
+
+  const listas = useListas()
+  const base = useBasePartidas(partida, enPartida, despachar)
 
   useEffect(aplicarTemaGuardado, [])
 
@@ -26,6 +29,14 @@ export function AppJuego() {
     return (
       <Inicio
         partida={partida}
+        guardadas={base.guardadas}
+        conexion={base.conexion}
+        onAbrir={async id => {
+          const pudo = await base.abrir(id)
+          if (pudo) setEnPartida(true)
+          return pudo
+        }}
+        onBorrar={base.borrar}
         onContinuar={() => setEnPartida(true)}
         onNueva={() => {
           despachar({ tipo: 'nueva' })
@@ -36,7 +47,15 @@ export function AppJuego() {
   }
 
   if (partida.etapa === 'preparando') {
-    return <Preparar partida={partida} despachar={despachar} onSalir={() => setEnPartida(false)} />
+    return (
+      <Preparar
+        partida={partida}
+        anterior={anterior}
+        listas={listas}
+        despachar={despachar}
+        onSalir={() => setEnPartida(false)}
+      />
+    )
   }
 
   return (

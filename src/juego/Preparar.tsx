@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import type { MisionPartida, Partida, PasoPreparar } from '../partida/tipos'
 import { PASOS_PREPARAR } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
-import { useListas } from '../partida/usePartida'
+import type { Listas } from '../partida/usePartida'
 import { PasoEjercito } from './PasoEjercito'
 import { PasoMision } from './PasoMision'
 import { PasoDespliegue } from './PasoDespliegue'
@@ -34,15 +34,17 @@ const PASOS: Record<PasoPreparar, { titulo: string; descripcion: string }> = {
 
 interface Props {
   partida: Partida
+  /** Estado al que volvería deshacer. */
+  anterior: Partida | null
+  listas: Listas
   despachar: (a: AccionEstado) => void
   onSalir: () => void
 }
 
-export function Preparar({ partida, despachar, onSalir }: Props) {
+export function Preparar({ partida, anterior, listas: { listas, guardar, borrar }, despachar, onSalir }: Props) {
   const paso = partida.preparacion.paso
   const i = PASOS_PREPARAR.indexOf(paso)
   const ir = (p: PasoPreparar) => despachar({ tipo: 'irAPaso', paso: p })
-  const { listas, guardar, borrar } = useListas()
   const { ejercito, enemigo, mision } = partida.preparacion
   const completo: Record<PasoPreparar, boolean> = {
     ejercito: ejercito !== null,
@@ -94,7 +96,12 @@ export function Preparar({ partida, despachar, onSalir }: Props) {
         ) : paso === 'mision' ? (
           <PasoMision elegida={mision} onFijar={fijarMision} />
         ) : (
-          <PasoDespliegue partida={partida} despachar={despachar} />
+          <PasoDespliegue
+            partida={partida}
+            // Solo deshace cambios del despliegue: antes de él la mesa estaba vacía.
+            puedeDeshacer={(anterior?.mesa.unidades.length ?? 0) > 0}
+            despachar={despachar}
+          />
         )}
       </main>
 
