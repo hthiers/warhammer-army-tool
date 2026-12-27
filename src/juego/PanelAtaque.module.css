@@ -241,3 +241,8 @@
   border-left: 4px solid #b23a3a;
   border-radius: var(--radius-md);
 }
+
+.recordatorio {
+  composes: estratagema;
+  border-left-color: #2f6fb5;
+}

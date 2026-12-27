@@ -149,3 +149,8 @@
 .boton:disabled {
   opacity: 0.35;
 }
+
+.verFicha {
+  composes: boton;
+  margin-left: auto;
+}

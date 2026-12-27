@@ -3,6 +3,8 @@ import { distanciaEntrePuntos } from '../engine/geometria'
 import { MESA_ESTANDAR } from '../types/tablero'
 import { ZONAS_GENERICAS } from '../data/tablero/layouts'
 import { OBJETIVOS_GENERICOS } from '../data/tablero/estadoTablero'
+import type { DoctrinaId } from '../data/spacemarines/reglasFaccion'
+import { entradasDe } from './registro'
 import type {
   AtaqueEnCurso,
   EjercitoPartida,
@@ -70,6 +72,9 @@ export type AccionPartida =
       estratagema?: EstratagemaUsada
     }
   | { tipo: 'reanimarIA'; unidad: UnidadEnMesa; estratagema?: EstratagemaUsada }
+  /** Una tuya: descuenta los PM y queda anotada. El efecto lo aplicas tú. */
+  | { tipo: 'usarEstratagema'; uso: EstratagemaUsada }
+  | { tipo: 'elegirDoctrina'; doctrina: DoctrinaId }
   /** Terminaste de mover y la IA puede reaccionar antes de cambiar de fase. */
   | { tipo: 'finMovimiento' }
   | { tipo: 'anotar'; resumen: string; lado: Lado }
@@ -166,6 +171,7 @@ function avanzarFase(p: Partida): Partida {
       reanimadas: [],
       evento: null,
       recorrido: {},
+      doctrina: turnoDe === 'propio' ? null : p.juego.doctrina,
     },
     mesa: {
       ...p.mesa,
@@ -214,7 +220,8 @@ function cerrarAtaque(p: Partida): Partida {
 
 function gastar(p: Partida, e?: EstratagemaUsada): Partida {
   if (!e) return p
-  const pm = { ...p.juego.pm, oponente: Math.max(0, p.juego.pm.oponente - e.pm) }
+  const lado = e.lado ?? 'oponente'
+  const pm = { ...p.juego.pm, [lado]: Math.max(0, p.juego.pm[lado] - e.pm) }
   return { ...p, juego: { ...p.juego, pm, estratagemas: [...(p.juego.estratagemas ?? []), e] } }
 }
 
@@ -364,6 +371,13 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
         juego: { ...lista.juego, reanimadas: [...(lista.juego.reanimadas ?? []), a.unidad.instanciaId] },
       }
     }
+    case 'usarEstratagema':
+      return gastar(p, a.uso)
+    case 'elegirDoctrina':
+      return {
+        ...p,
+        juego: { ...p.juego, doctrina: a.doctrina, doctrinasUsadas: [...(p.juego.doctrinasUsadas ?? []), a.doctrina] },
+      }
     case 'finMovimiento':
       return { ...p, juego: { ...p.juego, evento: { tipo: 'finMovimiento' } } }
     case 'anotar':
@@ -409,7 +423,12 @@ export function reducir(estado: EstadoPartida, a: AccionEstado): EstadoPartida {
     default: {
       const p = estado.partida
       if (!p) return estado
-      const siguiente = { ...aplicar(p, a), actualizada: new Date().toISOString() }
+      const aplicada = aplicar(p, a)
+      const siguiente = {
+        ...aplicada,
+        bitacora: [...aplicada.bitacora, ...entradasDe(p, aplicada, a)],
+        actualizada: new Date().toISOString(),
+      }
       if (SIN_HISTORIAL.has(a.tipo)) return { ...estado, partida: siguiente }
       return { partida: siguiente, historial: [...estado.historial, p].slice(-LIMITE_HISTORIAL) }
     }

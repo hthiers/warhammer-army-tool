@@ -20,6 +20,8 @@ import {
 import { heridasTotales } from '../engine/heridas'
 import { distancia } from '../engine/geometria'
 import { resolverUnidad } from '../engine/informe'
+import type { EstratagemaUsada } from '../partida/tipos'
+import { Recordatorio } from './ChipEstratagema'
 import { ResultadoHeridas, plural, resumenHeridas } from './ResultadoHeridas'
 import styles from './PanelAtaque.module.css'
 
@@ -42,6 +44,8 @@ interface Props {
   blanco: UnidadEnMesa
   ctx: Contexto
   recorrido: number
+  /** Estratagemas tuyas en efecto sobre tu unidad. */
+  recordar: EstratagemaUsada[]
   /** La IA usó Protocolos Evasivos: -1 a herir con armas más fuertes que su Resistencia. */
   evasiva?: boolean
   /** Miniaturas que ya atacaron con cada arma, a otros blancos. */
@@ -72,7 +76,7 @@ interface Acumulado {
 
 const NADA: Acumulado = { lineas: [], perdidas: 0, riesgo: 0 }
 
-export function PanelAtaque({ atacante, blanco, ctx, recorrido, evasiva, usadas, recordadas, onCambiarBlanco, onCerrar }: Props) {
+export function PanelAtaque({ atacante, blanco, ctx, recorrido, recordar, evasiva, usadas, recordadas, onCambiarBlanco, onCerrar }: Props) {
   const perfil = resolverUnidad(atacante)!
   const perfilBlanco = resolverUnidad(blanco)!
   const armas = armasDe(perfil, ctx.modo)
@@ -210,6 +214,7 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, evasiva, usadas,
         </span>
       </header>
 
+      <Recordatorio usos={recordar} />
       {final ? (
         <>
           <p className={styles.pregunta}>

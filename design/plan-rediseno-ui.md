@@ -482,8 +482,20 @@ responden aquí, probando sobre la pantalla real.
   los límites de 15.01. En el turno del jugador reacciona después de un disparo, al
   terminar el movimiento y en combate. El texto de los Protocolos de reanimación no está
   en los PDF de `docs/`: se tomó de Wahapedia (11.ª edición).
-- Falta: Consultar, y las demás estratagemas. El Orbe de resurrección necesita unidades
-  adjuntas, que la mesa todavía no modela.
+- Consultar (`src/juego/Consultar.tsx`, P6): encima del mapa, sin cerrar un ataque
+  abierto. Ficha de cualquier unidad, tus estratagemas, guía rápida
+  (`src/data/guiaRapida.ts`) y registro.
+- Usar una estratagema tuya descuenta PM y la recuerda en los ataques de esa unidad. El
+  efecto lo aplica el jugador; contra un ataque de la IA puede marcar -1 a impactar, -1 a
+  herir o FP 1 peor antes de que tire.
+- El registro (`src/partida/registro.ts`) anota solo lo que hacen ambos bandos. El motor
+  local no lo lee: decide con la mesa. Es la memoria para el comandante LLM de la etapa 4.
+- Doctrinas de Combate de los Marines (Wahapedia, 11.ª): se elige en la fase de mando.
+  `src/partida/permisos.ts` reúne las reglas que dejan disparar o cargar tras avanzar o
+  retroceder, para los dos bandos. Las fichas y destacamentos de `docs/` son anteriores al
+  códice nuevo y todavía nombran «Juramento y órdenes».
+- Falta: aplicar solas las estratagemas del jugador y las demás de la IA. El Orbe de
+  resurrección necesita unidades adjuntas, que la mesa todavía no modela.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
   desesperada, agruparse y consolidar.
 

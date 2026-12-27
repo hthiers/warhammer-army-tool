@@ -27,6 +27,7 @@ import {
   tirarReanimacion,
 } from './estratagemasIA'
 import { aMitadDeEfectivos, aptitud, estaHecha } from './fases'
+import { permisosDe } from './permisos'
 import { rolDeUnidad } from './sugerencia'
 import type { EstadoUnidadFase, EstratagemaUsada, Partida } from './tipos'
 import { zonaDe } from './zonas'
@@ -180,6 +181,7 @@ const contextoDe = (p: Partida): Contexto => ({
   unidades: p.mesa.unidades,
   terreno: terrenoDePiezas(p.mesa.piezas),
   unicas: p.juego.unicas ?? [],
+  permisos: permisosDe(p),
 })
 
 function dadosDeDisparo(p: Partida, u: UnidadEnMesa, b: UnidadEnMesa): number {
@@ -643,7 +645,7 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
   const { fase, estadoFase, turnoDe } = p.juego
   const { unidades } = p.mesa
   const terreno = terrenoDePiezas(p.mesa.piezas)
-  const ctx = { unidades, terreno, unicas: p.juego.unicas ?? [] }
+  const ctx = { unidades, terreno, unicas: p.juego.unicas ?? [], permisos: permisosDe(p) }
   const m: Mesa = { p, unidades, terreno, ctx }
 
   const plan: PlanIA = {

@@ -1,4 +1,5 @@
 import type { PosturaId } from '../types/misiones'
+import type { DoctrinaId } from '../data/spacemarines/reglasFaccion'
 import type { DisenoId } from '../data/misiones/layouts'
 import type {
   EntradaBitacora,
@@ -109,6 +110,8 @@ export interface EstratagemaUsada {
   unidadId: string
   /** Ronda, turno y fase en que se usó. */
   momento: string
+  /** Quién la usó; sin indicar, la IA. */
+  lado?: Lado
 }
 
 /** Algo que acaba de pasar en tu turno y a lo que la IA puede reaccionar. */
@@ -154,11 +157,14 @@ export interface Partida {
     unicas?: string[]
     /** Pulgadas que movió cada unidad en el turno. */
     recorrido?: Record<string, number>
-    /** Las que usó la IA en la batalla. */
+    /** Las usadas en la batalla, por ambos bandos. */
     estratagemas?: EstratagemaUsada[]
     /** Unidades que ya reanimaron en esta fase. */
     reanimadas?: string[]
     evento?: EventoJuego | null
+    /** Doctrina de Combate activa, y las ya elegidas en la batalla. */
+    doctrina?: DoctrinaId | null
+    doctrinasUsadas?: DoctrinaId[]
   }
 
   /** Turno enemigo en curso: el plan y en qué acción va, para retomarlo si la app se

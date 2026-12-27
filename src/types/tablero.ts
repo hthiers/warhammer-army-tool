@@ -167,6 +167,9 @@ export interface EntradaBitacora {
   ronda: number
   lado: Lado
   resumen: string
+  /** Turno y fase en que pasó. */
+  turnoDe?: Lado
+  fase?: Fase
 }
 
 export interface EstadoTablero {

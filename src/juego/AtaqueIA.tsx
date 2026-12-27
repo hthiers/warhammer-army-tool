@@ -19,7 +19,8 @@ import { distancia } from '../engine/geometria'
 import { heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import type { AccionIA } from '../partida/oponente'
-import { ChipEstratagema } from './ChipEstratagema'
+import type { EstratagemaUsada } from '../partida/tipos'
+import { ChipEstratagema, Recordatorio } from './ChipEstratagema'
 import { Numeros } from './PanelAtaque'
 import { ResultadoHeridas, plural, resumenHeridas } from './ResultadoHeridas'
 import styles from './PanelAtaque.module.css'
@@ -44,7 +45,11 @@ interface Props {
   blanco: UnidadEnMesa
   ctx: Contexto
   recorrido: number
+  /** Estratagemas tuyas en efecto sobre tu unidad. */
+  recordar: EstratagemaUsada[]
   onNoLoVe: () => void
+  /** Abre tus estratagemas, antes de que tire. */
+  onEstratagema: () => void
   onCerrar: (r: { blanco: UnidadEnMesa; resumen: string; unicas: string[] }) => void
 }
 
@@ -58,7 +63,7 @@ function atacar(p: PerfilAtaque): Tirada {
   return { p, dados, impactos, heridas: auto + her.exitos - devastadoras, devastadoras }
 }
 
-export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, onCerrar }: Props) {
+export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, recordar, onNoLoVe, onEstratagema, onCerrar }: Props) {
   const perfil = resolverUnidad(atacante)!
   const perfilBlanco = resolverUnidad(blanco)!
   const armas = armasDe(perfil, ctx.modo)
@@ -76,13 +81,14 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, o
   )
   const [cobertura, setCobertura] = useState(() => ctx.modo === 'disparo' && coberturaProbable(blanco, ctx.terreno))
   const [porque, setPorque] = useState(false)
+  const [penaliza, setPenaliza] = useState({ impactar: false, herir: false, fp: false })
   const [tiradas, setTiradas] = useState<Tirada[] | null>(null)
   const [i, setI] = useState(0)
   const [falladas, setFalladas] = useState<number | null>(null)
   const [perdidas, setPerdidas] = useState(0)
   const [lineas, setLineas] = useState<string[]>([])
 
-  const perfiles = usos.flatMap((n, k) => (n > 0 ? [calcular(atacante, blanco, k, n, ctx, { cobertura, recorrido, repentino: accion.repentino })] : []))
+  const perfiles = usos.flatMap((n, k) => (n > 0 ? [calcular(atacante, blanco, k, n, ctx, { cobertura, recorrido, repentino: accion.repentino, penaliza })] : []))
   const t = tiradas?.[i]
 
   /** Aplica un arma y pasa a la siguiente que te pida dados. */
@@ -123,6 +129,7 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, o
         </span>
       </header>
 
+      <Recordatorio usos={recordar} />
       {!tiradas ? (
         <>
           {accion.estratagema && <ChipEstratagema e={accion.estratagema} />}
@@ -149,6 +156,22 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, o
               Tu unidad tiene cobertura (impacta con 1 más)
             </label>
           )}
+          {recordar.length > 0 && (
+            <div className={styles.fila}>
+              {(
+                [
+                  ['impactar', '−1 a impactar'],
+                  ['herir', '−1 a herir'],
+                  ['fp', 'FP 1 peor'],
+                ] as const
+              ).map(([k, texto]) => (
+                <label key={k} className={styles.cobertura}>
+                  <input type="checkbox" checked={penaliza[k]} onChange={e => setPenaliza(v => ({ ...v, [k]: e.target.checked }))} />
+                  {texto}
+                </label>
+              ))}
+            </div>
+          )}
           {porque && <p className={styles.registro}>{accion.porque}</p>}
           <div className={styles.fila}>
             <button className={styles.boton} onClick={() => setPorque(v => !v)}>
@@ -159,6 +182,9 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, o
                 En la mesa no te ve
               </button>
             )}
+            <button className={styles.boton} onClick={onEstratagema}>
+              Usar estratagema
+            </button>
             <button className={styles.principal} onClick={() => avanzar(perfiles.map(atacar), 0, 0, [])}>
               La IA tira
             </button>

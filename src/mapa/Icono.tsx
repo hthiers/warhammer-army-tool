@@ -7,6 +7,7 @@ export const TRAZOS = {
   encuadrar: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   expandir: 'M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5M3 3l6 6M21 3l-6 6M3 21l6-6M21 21l-6-6',
   contraer: 'M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5',
+  consultar: 'M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14',
   cerrar: 'M6 6l12 12M18 6L6 18',
 }
 

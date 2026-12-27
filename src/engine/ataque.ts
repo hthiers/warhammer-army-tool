@@ -36,12 +36,22 @@ export const esGrande = (p: Unidad) => p.palabrasClave.some(k => k === 'Monstruo
 export const esUnica = (a: Arma) => tiene(a, UNICO)
 export const armasDe = (p: Unidad, modo: ModoAtaque): Arma[] => (modo === 'disparo' ? p.distancia : p.combate)
 
+/** Lo que las reglas del ejército le permiten a una unidad pese a haber avanzado o
+ *  retrocedido. */
+export interface Permisos {
+  dispararTrasAvanzar: boolean
+  dispararTrasRetroceder: boolean
+  cargarTrasAvanzar: boolean
+  cargarTrasRetroceder: boolean
+}
+
 export interface Contexto {
   modo: ModoAtaque
   unidades: UnidadEnMesa[]
   terreno: Terreno[]
   /** Armas [DISPARO ÚNICO] ya gastadas, como `instanciaId:índice`. */
   unicas: string[]
+  permisos?: (u: UnidadEnMesa) => Permisos
 }
 
 // ── Qué se puede elegir ──────────────────────────────────────────────────────
@@ -73,7 +83,7 @@ export function motivoNoArma(u: UnidadEnMesa, blanco: UnidadEnMesa, i: number, c
   const d = distancia(u, blanco)
   const alcance = alcanceArma(arma.rango)
   if (typeof alcance !== 'number' || d > alcance) return `Fuera de alcance: está a ${d}" y llega a ${arma.rango}.`
-  if (u.marcas.includes('avanzada') && !tiene(arma, ASALTO)) return 'Avanzó y no es de Asalto.'
+  if (u.marcas.includes('avanzada') && !tiene(arma, ASALTO) && !ctx.permisos?.(u).dispararTrasAvanzar) return 'Avanzó y no es de Asalto.'
   if (trabadaCon(u, ctx.unidades).length > 0) {
     if (!esGrande(perfil) && !tiene(arma, PISTOLA)) return 'Está trabada y no es Pistola.'
     if (tiene(arma, AREA) && d <= ZONA_AMENAZA) return 'Un arma de Área no puede atacar a quien la traba.'
@@ -189,6 +199,8 @@ export interface Condiciones {
   repentino?: boolean
   /** -1 a herir si la Fuerza supera la Resistencia (Protocolos Evasivos). */
   evasiva?: boolean
+  /** Penalizaciones de 1 que declara quien defiende, por sus estratagemas. */
+  penaliza?: { impactar?: boolean; herir?: boolean; fp?: boolean }
 }
 
 export function calcular(
@@ -230,6 +242,7 @@ export function calcular(
     }
     impacta = entre(m, 2, 6)
   }
+  if (impacta !== null && cond.penaliza?.impactar) impacta = entre(impacta + 1, 2, 6)
   if (cond.repentino) impacta = 6
 
   // Herir.
@@ -239,10 +252,11 @@ export function calcular(
   }
   const lanza = tiene(arma, /\blanza\b/i) && u.marcas.includes('ha_cargado') ? 1 : 0
   const evasiva = cond.evasiva && aDistancia && arma.F > pb.stats.RES ? 1 : 0
-  const hiere = Math.min(critica, entre(minimoParaHerir(arma.F, pb.stats.RES) - lanza + evasiva, 2, 6))
+  const hiere = Math.min(critica, entre(minimoParaHerir(arma.F, pb.stats.RES) - lanza + evasiva + (cond.penaliza?.herir ? 1 : 0), 2, 6))
 
   // Salvar: la mejor entre armadura (con FP) e invulnerable.
-  const salva = Math.max(2, Math.min((parseInt(pb.stats.SALV, 10) || 7) - arma.FP, parseInt(pb.stats.INV, 10) || 7))
+  const fp = cond.penaliza?.fp ? Math.min(0, arma.FP + 1) : arma.FP
+  const salva = Math.max(2, Math.min((parseInt(pb.stats.SALV, 10) || 7) - fp, parseInt(pb.stats.INV, 10) || 7))
 
   const dano = leerDados(arma.D)
   if (mitad) dano.mas += valorDe(arma, /(?:fusión|melta) (\d+)/i)

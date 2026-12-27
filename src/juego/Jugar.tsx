@@ -4,8 +4,11 @@ import type { EstadoUnidadFase, Partida } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
 import { enVigor } from '../partida/estratagemasIA'
 import { GUIA_FASE, MARCA_DE_ACCION, aptitud, estaHecha, estaViva, trabadaCon } from '../partida/fases'
+import { usoDe, vigentesEn } from '../partida/misEstratagemas'
 import type { AccionIA } from '../partida/oponente'
 import { claveIA, decidirIA, eligeCombate, evasivos, nombreDirectiva, planDe, preventivos, tocaIA } from '../partida/oponente'
+import { permisosDe, usaDoctrinas } from '../partida/permisos'
+import { DOCTRINAS_COMBATE } from '../data/spacemarines/reglasFaccion'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import { armasDe, blancosDe, esUnica, motivoNoBlanco } from '../engine/ataque'
 import { FUERA_DE_AMENAZA, distanciaEntrePuntos, movimiento } from '../engine/geometria'
@@ -15,6 +18,9 @@ import { Icono, TRAZOS } from '../mapa/Icono'
 import { TOQUE_MIN_MM, cargarDispositivo, pxPorMm } from '../mapa/dispositivos'
 import { AtaqueIA } from './AtaqueIA'
 import { BotonPantallaCompleta } from './BotonPantallaCompleta'
+import type { PestanaConsulta } from './Consultar'
+import { Consultar } from './Consultar'
+import { DialogoDoctrina } from './DialogoDoctrina'
 import { DialogoMarcador } from './DialogoMarcador'
 import { DialogoTirada } from './DialogoTirada'
 import { Leyenda } from './Leyenda'
@@ -63,6 +69,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   const [encuadrar, setEncuadrar] = useState(0)
   const [leyenda, setLeyenda] = useState(false)
   const [marcador, setMarcador] = useState(false)
+  const [eligeDoctrina, setEligeDoctrina] = useState(false)
+  const [consulta, setConsulta] = useState(false)
+  const [pestana, setPestana] = useState<PestanaConsulta>('estratagemas')
+  const [consultada, setConsultada] = useState<string | null>(null)
   const [tirada, setTirada] = useState<{ id: string; para: 'avanzar' | 'cargar' | 'liderazgo' } | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const radioToquePx = useMemo(() => (TOQUE_MIN_MM * pxPorMm(cargarDispositivo())) / 2, [])
@@ -75,7 +85,11 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   const terreno = useMemo(() => terrenoDePiezas(partida.mesa.piezas), [partida.mesa.piezas])
 
   const unicas = juego.unicas
-  const reglas = useMemo(() => ({ unidades, terreno, unicas: unicas ?? [] }), [unidades, terreno, unicas])
+  const { doctrina } = juego
+  const { preparacion } = partida
+  // Solo depende de la doctrina y de los ejércitos.
+  const permisos = useMemo(() => permisosDe(partida), [doctrina, preparacion])
+  const reglas = useMemo(() => ({ unidades, terreno, unicas: unicas ?? [], permisos }), [unidades, terreno, unicas, permisos])
 
   // ── Ataque abierto ──
   const ataque = juego.ataque ?? null
@@ -181,6 +195,14 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   function irA(id: string) {
     elegir(id)
     setDestacar(d => ({ id, n: (d?.n ?? 0) + 1 }))
+  }
+
+  /** Sin pestaña, vuelve a la última que miraste. */
+  function consultar(en?: PestanaConsulta, id = ataque?.blancoId ?? ataque?.atacanteId ?? idIA ?? seleccionada) {
+    if (en) setPestana(en)
+    if (id) setConsultada(id)
+    setLeyenda(false)
+    setConsulta(true)
   }
 
   function siguientePendiente() {
@@ -313,6 +335,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     if (e && estaHecha(e)) return `${e.resumen ?? 'Ya actuó'}. Para cambiarlo, deshaz.`
     return aptitudes.get(u.instanciaId)?.texto ?? null
   }
+  /** Se puede elegir ahora: en tu fase de mando, si queda alguna. */
+  const faltaDoctrina =
+    tuTurno && fase === 'mando' && usaDoctrinas(partida) && !doctrina && (juego.doctrinasUsadas?.length ?? 0) < DOCTRINAS_COMBATE.length
+  const nombreDoctrina = DOCTRINAS_COMBATE.find(d => d.id === doctrina)?.nombre
   const directiva = tuTurno ? null : nombreDirectiva(plan)
   const guia = ataque && atacante
     ? blanco
@@ -327,7 +353,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           : 'La IA responde con una estratagema.'
         : `Turno de la IA${directiva ? ` · Directiva: ${directiva}` : ''}.`
       : tuTurno || (combate && pendientes.length > 0)
-        ? GUIA_FASE[fase][pendientes.length > 0 ? 'tuya' : 'vacia']
+        ? `${GUIA_FASE[fase][pendientes.length > 0 ? 'tuya' : 'vacia']}${tuTurno && nombreDoctrina && fase !== 'final' ? ` ${nombreDoctrina} activa.` : ''}`
         : fase === 'final'
           ? 'Suma los puntos de victoria de la IA en el marcador y pasa el turno.'
           : `La IA no tiene más que hacer en esta fase.${fase === 'mando' && directiva ? ` Directiva del turno: ${directiva}.` : ''}`
@@ -367,7 +393,15 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         >
           <Icono d={TRAZOS.deshacer} />
         </button>
-        <button className={styles.boton} onClick={() => setLeyenda(v => !v)} aria-label="Leyenda" aria-expanded={leyenda}>
+        <button
+          className={styles.boton}
+          onClick={() => (consulta ? setConsulta(false) : consultar())}
+          aria-label="Consultar"
+          aria-expanded={consulta}
+        >
+          <Icono d={TRAZOS.consultar} />
+        </button>
+        <button className={styles.boton} onClick={() => { setConsulta(false); setLeyenda(v => !v) }} aria-label="Leyenda" aria-expanded={leyenda}>
           <Icono d={TRAZOS.leyenda} />
         </button>
         <button className={styles.boton} onClick={() => setEncuadrar(n => n + 1)} aria-label="Ver mesa entera">
@@ -385,6 +419,11 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         <span className={aviso ? styles.aviso : styles.texto} aria-live="polite">
           {aviso ?? guia}
         </span>
+        {faltaDoctrina && !actuaIA && (
+          <button className={styles.contador} onClick={() => setEligeDoctrina(true)}>
+            Doctrina
+          </button>
+        )}
         {actuaIA || (combate && pendientes.length > 0 && !ataque) ? null : !ataque ? (
           <button className={styles.siguiente} onClick={siguienteFase}>
             {fase === 'final' ? 'Pasar el turno' : 'Siguiente fase'}
@@ -451,6 +490,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
                   ayuda={ayudaDe(unidadSel)}
                   // En la mitad contraria a la ficha, para no taparla.
                   arriba={centro.y > alto / 2}
+                  onVerFicha={() => consultar('unidad', unidadSel.instanciaId)}
                   onCambiar={u => despachar({ tipo: 'actualizarUnidad', unidad: u })}
                 />
               </>
@@ -469,6 +509,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             blanco={blanco}
             ctx={ctx}
             recorrido={juego.recorrido?.[atacante.instanciaId] ?? 0}
+            recordar={vigentesEn(partida, atacante.instanciaId)}
             evasiva={enVigor(partida, 'protocolosEvasivos', blanco.instanciaId)}
             usadas={ataque.usadas}
             recordadas={juego.armasDe?.[`${atacante.instanciaId}:${ataque.modo}`]}
@@ -491,6 +532,8 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             blanco={blancoIA}
             ctx={{ ...reglas, modo: accionIA.modo! }}
             recorrido={juego.recorrido?.[actorIA.instanciaId] ?? 0}
+            recordar={vigentesEn(partida, blancoIA.instanciaId)}
+            onEstratagema={() => consultar('estratagemas')}
             onNoLoVe={() =>
               despachar({
                 tipo: 'fijarPlanOponente',
@@ -508,6 +551,20 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
                 estratagema: accionIA.estratagema,
               })
             }
+          />
+        )}
+        {consulta && (
+          <Consultar
+            partida={partida}
+            pestana={pestana}
+            unidadId={consultada}
+            onPestana={setPestana}
+            onUnidad={setConsultada}
+            onUsar={(e, u) => {
+              despachar({ tipo: 'usarEstratagema', uso: usoDe(partida, e, u) })
+              setAviso(null)
+            }}
+            onCerrar={() => setConsulta(false)}
           />
         )}
         {leyenda && (
@@ -531,12 +588,24 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             tirada.para === 'liderazgo'
               ? `Tira 2D6: con ${resolverUnidad(unidadTirada)?.stats.LID} la supera. Si falla, queda acobardada: no controla objetivos, no puede recibir estratagemas ni iniciar acciones.`
               : tirada.para === 'avanzar'
-              ? `Tira 1D6 y súmalo a su movimiento de ${movBase(unidadTirada)}". Este turno no podrá cargar, y solo disparará con armas de Asalto.`
+              ? `Tira 1D6 y súmalo a su movimiento de ${movBase(unidadTirada)}". ${
+                  permisos(unidadTirada).cargarTrasAvanzar ? 'Aun así podrá cargar' : 'Este turno no podrá cargar'
+                }, y ${permisos(unidadTirada).dispararTrasAvanzar ? 'podrá disparar con todo' : 'solo disparará con armas de Asalto'}.`
               : 'Tira 2D6: es la distancia máxima de la carga, y tiene que terminar a 2" o menos del enemigo.'
           }
           dados={tirada.para === 'avanzar' ? 1 : 2}
           onResultado={aplicarTirada}
           onCancelar={() => setTirada(null)}
+        />
+      )}
+      {eligeDoctrina && (
+        <DialogoDoctrina
+          usadas={juego.doctrinasUsadas ?? []}
+          onElegir={id => {
+            despachar({ tipo: 'elegirDoctrina', doctrina: id })
+            setEligeDoctrina(false)
+          }}
+          onCerrar={() => setEligeDoctrina(false)}
         />
       )}
       {marcador && <DialogoMarcador juego={juego} despachar={despachar} onCerrar={() => setMarcador(false)} />}

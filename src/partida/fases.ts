@@ -52,6 +52,7 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
   const trabada = trabas.length > 0
   const avanzo = u.marcas.includes('avanzada')
   const retrocedio = u.marcas.includes('retrocedida')
+  const puede = ctx.permisos?.(u)
 
   switch (fase) {
     case 'mando':
@@ -65,7 +66,7 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
     case 'movimiento':
       return si(
         trabada
-          ? `Está trabada: si la arrastras, retrocede, y este turno no podrá disparar ni cargar. ${
+          ? `Está trabada: si la arrastras, retrocede${puede?.dispararTrasRetroceder ? ', y aun así podrá disparar y cargar' : ', y este turno no podrá disparar ni cargar'}. ${
               u.marcas.includes('acobardada') ? 'Acobardada, solo puede hacer Huida desesperada: tirada de riesgo por miniatura.' : 'O déjala quieta.'
             }`
           : 'Arrástrala para moverla, o elige Avanzar o Quieta.'
@@ -73,8 +74,8 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
 
     case 'disparo': {
       if (perfil.distancia.length === 0) return no('No tiene armas a distancia.')
-      if (retrocedio) return no('Retrocedió este turno: no puede disparar.')
-      if (avanzo && !tieneArma(perfil, ASALTO)) return no('Avanzó este turno y no tiene armas de Asalto.')
+      if (retrocedio && !puede?.dispararTrasRetroceder) return no('Retrocedió este turno: no puede disparar.')
+      if (avanzo && !puede?.dispararTrasAvanzar && !tieneArma(perfil, ASALTO)) return no('Avanzó este turno y no tiene armas de Asalto.')
       if (trabada) {
         const grande = perfil.palabrasClave.some(k => k === 'Monstruo' || k === 'Vehículo')
         if (avanzo) return no('Está trabada y avanzó: no puede disparar.')
@@ -87,8 +88,8 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
 
     case 'carga': {
       if (trabada) return no('Ya está trabada: no puede cargar.')
-      if (avanzo) return no('Avanzó este turno: no puede cargar.')
-      if (retrocedio) return no('Retrocedió este turno: no puede cargar.')
+      if (avanzo && !puede?.cargarTrasAvanzar) return no('Avanzó este turno: no puede cargar.')
+      if (retrocedio && !puede?.cargarTrasRetroceder) return no('Retrocedió este turno: no puede cargar.')
       const cerca = unidades.filter(e => e.bando !== u.bando && enCampo(e) && distancia(u, e) <= DISTANCIA_CARGA)
       if (cerca.length === 0) return no('No hay enemigos a 12" o menos.')
       return si('Puede cargar: tira 2D6 y arrástrala hasta el enemigo.')

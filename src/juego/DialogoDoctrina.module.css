@@ -1,0 +1,31 @@
+.texto {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.opcion {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+.opcion strong {
+  font-size: 17px;
+}
+
+.opcion:disabled {
+  opacity: 0.45;
+}

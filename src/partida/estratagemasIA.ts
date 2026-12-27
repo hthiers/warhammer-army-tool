@@ -35,7 +35,7 @@ export const momento = (p: Partida) => `${p.juego.ronda}-${p.juego.turnoDe}-${p.
 export function puedeUsar(p: Partida, id: IdEstratagemaIA, u: UnidadEnMesa): EstratagemaUsada | null {
   const e = disponible(p, id)
   if (!e || p.juego.pm.oponente < e.pm || u.marcas.includes('acobardada')) return null
-  const usadas = p.juego.estratagemas ?? []
+  const usadas = (p.juego.estratagemas ?? []).filter(x => x.lado !== 'propio')
   const ahora = usadas.filter(x => x.momento === momento(p))
   if (ahora.some(x => x.id === id || x.unidadId === u.instanciaId)) return null
   if (id === 'valor-insensato' && usadas.some(x => x.id === id)) return null

@@ -14,6 +14,7 @@ interface Props {
   /** Contra el borde de arriba en vez del de abajo. */
   arriba: boolean
   onCambiar: (u: UnidadEnMesa) => void
+  onVerFicha: () => void
 }
 
 const NOMBRE_MARCA: Partial<Record<UnidadEnMesa['marcas'][number], string>> = {
@@ -25,7 +26,7 @@ const NOMBRE_MARCA: Partial<Record<UnidadEnMesa['marcas'][number], string>> = {
 }
 
 /** Ficha breve de la unidad tocada, sobre el mapa. */
-export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambiar }: Props) {
+export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambiar, onVerFicha }: Props) {
   const perfil = resolverUnidad(unidad)
   if (!perfil) return null
   const { stats } = perfil
@@ -57,6 +58,9 @@ export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambia
             {m}
           </span>
         ))}
+        <button className={styles.verFicha} onClick={onVerFicha}>
+          Ver ficha
+        </button>
       </div>
       {ayuda && <p className={styles.ayuda}>{ayuda}</p>}
 
