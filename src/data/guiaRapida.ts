@@ -127,6 +127,7 @@ export const GUIA_RAPIDA: TemaGuia[] = [
 /** Habilidades de arma y básicas (24). `clave` reconoce cómo aparecen en las fichas. */
 export const GLOSARIO: { clave: RegExp; nombre: string; texto: string }[] = [
   { clave: /^anti/i, nombre: 'Anti', texto: 'Contra ese tipo de unidad, herir con ese número o más es herida crítica.' },
+  { clave: /^cazador/i, nombre: 'Cazador', texto: 'Ese perfil solo puede atacar al tipo de unidad que indica.' },
   { clave: /^asalto/i, nombre: 'Asalto', texto: 'Puede disparar aunque haya avanzado.' },
   { clave: /^área/i, nombre: 'Área', texto: '+1 dado (o +X) por cada 5 miniaturas del blanco.' },
   { clave: /^tajar/i, nombre: 'Tajar', texto: '+X dados por cada 5 miniaturas del blanco, si todos los ataques van a una sola unidad.' },

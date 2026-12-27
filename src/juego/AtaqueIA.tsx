@@ -10,6 +10,7 @@ import {
   esUnica,
   motivoNoArma,
   textoDados,
+  textoDano,
   tirarCantidad,
   tirarHerir,
   tirarImpactar,
@@ -134,6 +135,9 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, recordar, o
         <>
           {accion.estratagema && <ChipEstratagema e={accion.estratagema} />}
           <p className={styles.pregunta}>{accion.texto}</p>
+          {perfiles.some(p => p.notas.length > 0) && (
+            <p className={styles.registro}>Ya está sumado: {[...new Set(perfiles.flatMap(p => p.notas))].join(', ')}.</p>
+          )}
           <ul className={styles.armas}>
             {perfiles.map(p => (
               <li key={p.indice} className={styles.arma}>
@@ -143,7 +147,7 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, recordar, o
                   <small>
                     {textoDados(p)} {textoDados(p) === '1' ? 'dado' : 'dados'} ·{' '}
                     {p.impacta === null ? 'impacta sola' : `impacta ${p.impacta}+`} · hiere {p.hiere}+ ·{' '}
-                    {p.salva === null ? 'no puedes salvar' : `salvas con ${p.salva}+`} · daño {armas[p.indice].D}
+                    {p.salva === null ? 'no puedes salvar' : `salvas con ${p.salva}+`} · daño {textoDano(p)}
                     {armas[p.indice].especial && ` · ${armas[p.indice].especial}`}
                   </small>
                 </span>

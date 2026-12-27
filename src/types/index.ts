@@ -49,6 +49,36 @@ export interface Adjunta {
 
 export type RolIA = 'asalto' | 'disparo' | 'linea' | 'soporte' | 'mando'
 
+/** Lo que una habilidad cambia en los ataques de su propia unidad, para que la app lo sume
+ *  sola. Las habilidades que se deciden en la mesa no van acá: solo en `habilidades`. */
+export interface Bono {
+  nombre: string
+  modo?: 'disparo' | 'combate'
+  /** Solo las armas cuyo nombre calza. */
+  arma?: RegExp
+  si?: {
+    /** Cargó este turno. */
+    cargo?: boolean
+    /** El blanco está a esta distancia o menos. */
+    hasta?: number
+    /** Monstruo o Vehículo (`grande`), o cualquier otra cosa (`chico`). */
+    blanco?: 'grande' | 'chico'
+    /** El blanco no tiene otra unidad de su bando a esta distancia. */
+    aislado?: number
+    /** Le quedan estas heridas o menos. */
+    heridas?: number
+  }
+  A?: number
+  F?: number
+  /** Positivo: mejora el FP. */
+  FP?: number
+  D?: number
+  impactar?: number
+  herir?: number
+  sostenidos?: number
+  repite?: { impactar?: 'unos' | 'todo'; herir?: 'unos' | 'todo'; dano?: boolean }
+}
+
 export interface Unidad {
   id: string
   nombre: string
@@ -64,6 +94,7 @@ export interface Unidad {
   distancia: ArmaDistancia[]
   combate: ArmaCombate[]
   habilidades: Habilidad[]
+  bonos?: Bono[]
   estratagemasRelacionadas: string[]
   adjunta?: Adjunta
 }

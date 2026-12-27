@@ -492,8 +492,12 @@ responden aquí, probando sobre la pantalla real.
   local no lo lee: decide con la mesa. Es la memoria para el comandante LLM de la etapa 4.
 - Doctrinas de Combate de los Marines (Wahapedia, 11.ª): se elige en la fase de mando.
   `src/partida/permisos.ts` reúne las reglas que dejan disparar o cargar tras avanzar o
-  retroceder, para los dos bandos. Las fichas y destacamentos de `docs/` son anteriores al
-  códice nuevo y todavía nombran «Juramento y órdenes».
+  retroceder, para los dos bandos.
+- Fichas de Marines y Necrones según Wahapedia 11.ª (2026-12-27), en `src/data/*/unidades.ts`.
+  `bonos` guarda lo que cada habilidad cambia en los ataques y la app lo suma sola. La
+  de Erradicadores sale de wh-rules.ru, la segunda fuente. Los destacamentos
+  siguen siendo los de `docs/`; Escudo del Emperador y Fuerza de Recuperación todavía nombran
+  «Juramento y órdenes». Pendiente: lo que un líder le da a su unidad.
 - Falta: aplicar solas las estratagemas del jugador y las demás de la IA. El Orbe de
   resurrección necesita unidades adjuntas, que la mesa todavía no modela.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida

@@ -10,6 +10,7 @@ import {
   motivoNoArma,
   resolverDano,
   textoDados,
+  textoDano,
   tirarCantidad,
   tirarHerir,
   tirarImpactar,
@@ -90,7 +91,8 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, recordar, evasiv
       : Math.max(0, topeDeArma(perfil, ctx.modo, i, usos.map((n, j) => n + previas[j]), atacante.miniaturas) - previas[i])
 
   const [usos, setUsos] = useState<number[]>(() => {
-    const quiere = recordadas ?? usosPorDefecto(perfil, ctx.modo, motivos.map(m => m === null), atacante.miniaturas)
+    // Si la ficha cambió desde entonces, lo recordado ya no calza con sus armas.
+    const quiere = (recordadas?.length === armas.length && recordadas) || usosPorDefecto(perfil, ctx.modo, motivos.map(m => m === null), atacante.miniaturas)
     const r = armas.map(() => 0)
     armas.forEach((_, i) => (r[i] = Math.min(Math.max(0, (quiere[i] ?? 0) - previas[i]), tope(i, r))))
     return r
@@ -265,6 +267,9 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, recordar, evasiv
               La IA usó Protocolos Evasivos (1 PM): tienes −1 a herir con las armas más fuertes que su Resistencia. Ya está sumado.
             </p>
           )}
+          {perfiles.some(p => p.notas.length > 0) && (
+            <p className={styles.estratagema}>Ya está sumado: {[...new Set(perfiles.flatMap(p => p.notas))].join(', ')}.</p>
+          )}
           <ul className={styles.armas}>
             {armas.map((arma, i) => {
               if (motivos[i]) {
@@ -283,7 +288,7 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, recordar, evasiv
                     <small>
                       {usos[i] > 0 && `${textoDados(p)} ${textoDados(p) === '1' ? 'dado' : 'dados'} · `}
                       {p.impacta === null ? 'impacta sola' : `impacta ${p.impacta}+`} · hiere {p.hiere}+ ·{' '}
-                      {p.salva === null ? 'sin salvación' : `salva ${p.salva}+`} · daño {arma.D}
+                      {p.salva === null ? 'sin salvación' : `salva ${p.salva}+`} · daño {textoDano(p)}
                       {arma.especial && ` · ${arma.especial}`}
                     </small>
                   </span>
@@ -331,6 +336,9 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, recordar, evasiv
   )
 }
 
+const textoRepite = (r: 'unos' | 'todo' | null) =>
+  r === 'todo' ? ' Repite una vez los que fallen.' : r === 'unos' ? ' Repite una vez los 1.' : ''
+
 /** Un paso con dados físicos: dice qué tirar y pide cuántos resultaron. */
 function PasoDados(props: {
   cursor: Cursor
@@ -349,10 +357,10 @@ function PasoDados(props: {
       tira: `Tira ${c.n}D${p.azar?.caras}${p.fijos ? ` y suma ${p.fijos}` : ''}: son tus dados de ataque.`,
       pregunta: '¿Cuántos en total?',
     },
-    impactar: { tira: `Tira ${dados}: impactas con ${p.impacta}+.`, pregunta: '¿Cuántos impactaron?' },
+    impactar: { tira: `Tira ${dados}: impactas con ${p.impacta}+.${textoRepite(p.repiteImpactar)}`, pregunta: '¿Cuántos impactaron?' },
     herir: {
       tira:
-        `Tira ${dados}: hieres con ${p.hiere}+.${p.repiteHerir ? ' Repite una vez los que fallen.' : ''}` +
+        `Tira ${dados}: hieres con ${p.hiere}+.${textoRepite(p.repiteHerir)}` +
         `${c.auto ? ` Otras ${c.auto} ya hieren por Impactos Letales.` : ''}`,
       pregunta: '¿Cuántos hirieron?',
     },

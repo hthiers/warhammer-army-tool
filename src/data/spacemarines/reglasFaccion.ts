@@ -18,4 +18,9 @@ export const REGLAS_FACCION: ReglaFaccion[] = [
       DOCTRINAS_COMBATE.map(d => `${d.nombre}: ${d.efecto}`).join(' '),
     efectos: DOCTRINAS_COMBATE.map(d => `${d.nombre}: ${d.efecto}`),
   },
+  {
+    id: 'estrategaTranshumano',
+    nombre: 'Estratega transhumano',
+    desc: 'Al inicio de la ronda de batalla, si una miniatura con esta habilidad es tu Señor de la Guerra, ganas 1PM.',
+  },
 ]

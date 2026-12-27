@@ -1,4 +1,4 @@
-import type { ArmaCombate, ArmaDistancia, Unidad } from '../types'
+import type { Bono, ArmaCombate, ArmaDistancia, Unidad } from '../types'
 import type { Terreno, UnidadEnMesa } from '../types/tablero'
 import { ZONA_AMENAZA, alcanceArma, distancia, enCobertura, lineaDeVision } from './geometria'
 import { aplicarDano, heridasTotales } from './heridas'
@@ -74,11 +74,16 @@ export function motivoNoBlanco(u: UnidadEnMesa, blanco: UnidadEnMesa, ctx: Conte
   return motivos.includes(null) ? null : motivos[0] ?? 'No tiene armas a distancia.'
 }
 
+/** Perfiles «cazador»: solo contra Monstruo o Vehículo. */
+const CAZADOR = /cazador/i
+
 /** Por qué esa arma no puede atacar a ese blanco, o null si puede. */
 export function motivoNoArma(u: UnidadEnMesa, blanco: UnidadEnMesa, i: number, ctx: Contexto): string | null {
   const perfil = resolverUnidad(u)
   const arma = perfil && armasDe(perfil, ctx.modo)[i]
   if (!perfil || !arma) return 'No existe.'
+  const perfilBlanco = resolverUnidad(blanco)
+  if (tiene(arma, CAZADOR) && perfilBlanco && !esGrande(perfilBlanco)) return 'Solo contra Monstruo o Vehículo.'
   if (!('rango' in arma)) return null
   const d = distancia(u, blanco)
   const alcance = alcanceArma(arma.rango)
@@ -177,7 +182,11 @@ export interface PerfilAtaque {
   letales: boolean
   sostenidos: number
   devastadoras: boolean
-  repiteHerir: boolean
+  repiteImpactar: 'unos' | 'todo' | null
+  repiteHerir: 'unos' | 'todo' | null
+  repiteDano: boolean
+  /** Habilidades de la unidad ya sumadas. */
+  notas: string[]
   riesgo: boolean
 }
 
@@ -203,6 +212,22 @@ export interface Condiciones {
   penaliza?: { impactar?: boolean; herir?: boolean; fp?: boolean }
 }
 
+/** Habilidades de la unidad que cambian este ataque. */
+function bonosDe(u: UnidadEnMesa, blanco: UnidadEnMesa, perfil: Unidad, pb: Unidad, arma: Arma, ctx: Contexto): Bono[] {
+  return (perfil.bonos ?? []).filter(({ modo, arma: cual, si = {} }) => {
+    if (modo && modo !== ctx.modo) return false
+    if (cual && !cual.test(arma.nombre)) return false
+    if (si.cargo && !u.marcas.includes('ha_cargado')) return false
+    if (si.hasta && distancia(u, blanco) > si.hasta) return false
+    if (si.blanco && (si.blanco === 'grande') !== esGrande(pb)) return false
+    if (si.heridas && (u.heridasRestantes ?? perfil.stats.HER) > si.heridas) return false
+    const cerca = si.aislado
+    return !cerca || !ctx.unidades.some(
+      x => x.instanciaId !== blanco.instanciaId && x.bando === blanco.bando && enCampo(x) && distancia(x, blanco) <= cerca
+    )
+  })
+}
+
 export function calcular(
   u: UnidadEnMesa,
   blanco: UnidadEnMesa,
@@ -217,12 +242,20 @@ export function calcular(
   const aDistancia = 'rango' in arma
   const juntas = distancia(u, blanco) <= ZONA_AMENAZA
   const alcance = aDistancia ? alcanceArma(arma.rango) : null
+  const bonos = bonosDe(u, blanco, perfil, pb, arma, ctx)
+  const suma = (k: 'A' | 'F' | 'FP' | 'D' | 'impactar' | 'herir') => bonos.reduce((s, b) => s + (b[k] ?? 0), 0)
+  const repite = (k: 'impactar' | 'herir') =>
+    bonos.some(b => b.repite?.[k] === 'todo') ? 'todo' : bonos.some(b => b.repite?.[k] === 'unos') ? 'unos' : null
+  const fuerza = arma.F + suma('F')
+  /** «Heridas Devastadoras (no Monstruo/Vehículo)» y parecidas. */
+  const vale = (regla: string) =>
+    tiene(arma, new RegExp(regla, 'i')) && !(esGrande(pb) && tiene(arma, new RegExp(`${regla} \\(no`, 'i')))
   const mitad = typeof alcance === 'number' && distancia(u, blanco) * 2 <= alcance
 
   // Dados de ataque.
   const a = leerDados(arma.A)
   const cincos = Math.floor(blanco.miniaturas / 5)
-  let extra = 0
+  let extra = suma('A')
   if (tiene(arma, AREA)) extra += (valorDe(arma, /área (\d+)/i) || 1) * cincos
   if (tiene(arma, /tajar/i)) extra += (valorDe(arma, /tajar (\d+)/i) || 1) * cincos
   if (mitad) extra += valorDe(arma, /fuego rápido (\d+)/i)
@@ -240,7 +273,7 @@ export function calcular(
       const blancoTrabado = esGrande(pb) && trabadaCon(blanco, ctx.unidades).length > 0
       if (!aQuemarropa && ((esGrande(perfil) && trabada) || blancoTrabado)) m += 1
     }
-    impacta = entre(m, 2, 6)
+    impacta = entre(m - suma('impactar'), 2, 6)
   }
   if (impacta !== null && cond.penaliza?.impactar) impacta = entre(impacta + 1, 2, 6)
   if (cond.repentino) impacta = 6
@@ -251,14 +284,16 @@ export function calcular(
     if (pb.palabrasClave.some(k => simple(k) === simple(clave))) critica = Math.min(critica, Number(n))
   }
   const lanza = tiene(arma, /\blanza\b/i) && u.marcas.includes('ha_cargado') ? 1 : 0
-  const evasiva = cond.evasiva && aDistancia && arma.F > pb.stats.RES ? 1 : 0
-  const hiere = Math.min(critica, entre(minimoParaHerir(arma.F, pb.stats.RES) - lanza + evasiva + (cond.penaliza?.herir ? 1 : 0), 2, 6))
+  const evasiva = cond.evasiva && aDistancia && fuerza > pb.stats.RES ? 1 : 0
+  const hiere = Math.min(critica, entre(minimoParaHerir(fuerza, pb.stats.RES) - lanza - suma('herir') + evasiva + (cond.penaliza?.herir ? 1 : 0), 2, 6))
 
   // Salvar: la mejor entre armadura (con FP) e invulnerable.
-  const fp = cond.penaliza?.fp ? Math.min(0, arma.FP + 1) : arma.FP
+  const fpArma = arma.FP - suma('FP')
+  const fp = cond.penaliza?.fp ? Math.min(0, fpArma + 1) : fpArma
   const salva = Math.max(2, Math.min((parseInt(pb.stats.SALV, 10) || 7) - fp, parseInt(pb.stats.INV, 10) || 7))
 
   const dano = leerDados(arma.D)
+  dano.mas += suma('D')
   if (mitad) dano.mas += valorDe(arma, /(?:fusión|melta) (\d+)/i)
 
   return {
@@ -272,10 +307,13 @@ export function calcular(
     critica,
     salva: salva > 6 ? null : salva,
     dano,
-    letales: tiene(arma, /impactos letales/i),
-    sostenidos: valorDe(arma, /golpes sostenidos (\d+)/i),
-    devastadoras: tiene(arma, /heridas devastadoras/i),
-    repiteHerir: tiene(arma, /acoplada/i),
+    letales: vale('impactos letales'),
+    sostenidos: Math.max(valorDe(arma, /golpes sostenidos (\d+)/i), ...bonos.map(b => b.sostenidos ?? 0)),
+    devastadoras: vale('heridas devastadoras'),
+    repiteImpactar: repite('impactar'),
+    repiteHerir: tiene(arma, /acoplada/i) ? 'todo' : repite('herir'),
+    repiteDano: bonos.some(b => b.repite?.dano),
+    notas: [...new Set(bonos.map(b => b.nombre))],
     riesgo: tiene(arma, /de riesgo/i),
   }
 }
@@ -283,10 +321,16 @@ export function calcular(
 export const textoDados = (p: PerfilAtaque) =>
   p.azar ? `${p.azar.n}D${p.azar.caras}${p.fijos ? `+${p.fijos}` : ''}` : String(p.fijos)
 
+export const textoDano = ({ dano: d }: PerfilAtaque) =>
+  d.n > 0 ? `${d.n}D${d.caras}${d.mas ? `+${d.mas}` : ''}` : String(d.mas)
+
 // ── Tiradas ──────────────────────────────────────────────────────────────────
 
 const dado = (caras = 6) => 1 + Math.floor(Math.random() * caras)
 const tirar = (n: number, caras = 6) => Array.from({ length: n }, () => dado(caras))
+
+const repetir = (d: number, minimo: number, cuales: 'unos' | 'todo' | null) =>
+  (cuales === 'todo' && d < minimo) || (cuales === 'unos' && d === 1) ? dado() : d
 
 /** `criticos` va incluido en `exitos`. */
 export interface Tirada {
@@ -298,17 +342,19 @@ export const tirarCantidad = (p: PerfilAtaque) =>
   p.fijos + (p.azar ? tirar(p.azar.n, p.azar.caras).reduce((a, b) => a + b, 0) : 0)
 
 export function tirarImpactar(n: number, p: PerfilAtaque): Tirada {
-  const r = tirar(n)
+  const r = tirar(n).map(d => repetir(d, p.impacta ?? 1, p.repiteImpactar))
   return { exitos: r.filter(d => d >= (p.impacta ?? 1)).length, criticos: r.filter(d => d === 6).length }
 }
 
 export function tirarHerir(n: number, p: PerfilAtaque): Tirada {
-  const r = tirar(n).map(d => (d < p.hiere && p.repiteHerir ? dado() : d))
+  const r = tirar(n).map(d => repetir(d, p.hiere, p.repiteHerir))
   return { exitos: r.filter(d => d >= p.hiere).length, criticos: r.filter(d => d >= p.critica).length }
 }
 
 /** Tiradas de riesgo falladas (06.03): con 1-2. */
 export const tirarRiesgo = (n: number) => tirar(n).filter(d => d <= 2).length
+
+const sumaDano = (p: PerfilAtaque) => tirar(p.dano.n, p.dano.caras).reduce((a, b) => a + b, 0)
 
 /** Heridas que pierde la unidad por esa cantidad de ataques sin salvar. Cada ataque daña
  *  a una sola miniatura: lo que sobra se pierde. Vale también para las mortales de
@@ -321,7 +367,10 @@ export function danar(blanco: UnidadEnMesa, previas: number, ataques: number, p:
   for (let k = 0; k < ataques; k++) {
     const u = conPerdidas(blanco, her, previas + perdidas)
     if (u.miniaturas === 0) break
-    const d = p.dano.mas + tirar(p.dano.n, p.dano.caras).reduce((a, b) => a + b, 0)
+    let azar = sumaDano(p)
+    // Repite si sacó menos que el promedio.
+    if (p.repiteDano && azar < (p.dano.n * (p.dano.caras + 1)) / 2) azar = sumaDano(p)
+    const d = p.dano.mas + azar
     const evita = nhd <= 6 ? tirar(d).filter(x => x >= nhd).length : 0
     perdidas += Math.min(d - evita, u.heridasRestantes ?? her)
   }

@@ -178,7 +178,7 @@ export default function App() {
   const estratagemasVista = faccion.estratagemas[vistaId] ?? []
   const mejorasVista = faccion.mejoras[vistaId] ?? []
 
-  const tieneGranadas = unidad.palabrasClave.includes('Granadas')
+  const tieneGranadas = unidad.palabrasClave.some(k => k === 'Granadas' || k === 'Explosivos')
   const tieneMonstruoVehiculo = unidad.palabrasClave.some(k => k === 'Monstruo' || k === 'Vehículo')
   const tieneHumo = unidad.palabrasClave.includes('Humo')
   const estratagemasUnidad = estratagemasAll.filter(s => {

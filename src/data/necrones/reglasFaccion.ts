@@ -10,16 +10,12 @@ export const REGLAS_FACCION: ReglaFaccion[] = [
       'Las heridas se aplican de a una: primero curan a la miniatura herida.',
       'Si no queda ninguna herida, devuelven una miniatura eliminada con 1 herida, y las siguientes la siguen curando.',
       'La unidad nunca supera sus efectivos iniciales, y una unidad destruida no se reanima.',
-      'Guerreros Necrones: 1D6, o 1D3+3 en un objetivo que controlen. Reanimador Canóptico a 12" o menos: +1D3.',
+      'Guerreros Necrones: pueden repetir los dados. Reanimador Canóptico a 3" o menos: +1D3.',
     ],
   },
   {
-    id: 'metalVivo',
-    nombre: 'Metal Vivo',
-    desc: 'Al inicio de cada uno de tus turnos, cada unidad con esta habilidad recupera 1 herida perdida.',
-    efectos: [
-      'Recuperación pasiva de 1 herida al inicio de tu turno, sin tiradas.',
-      'Se aplica solo a unidades con la palabra clave Metal Vivo — principalmente Vehículos y Monstruos Necrones.',
-    ],
+    id: 'comandanteEstrategico',
+    nombre: 'Comandante estratégico',
+    desc: 'Al inicio de la ronda de batalla, si una miniatura con esta habilidad es tu Señor de la Guerra, ganas 1PM.',
   },
 ]

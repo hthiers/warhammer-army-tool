@@ -73,7 +73,7 @@ export function puedeReanimar(u: UnidadEnMesa): boolean {
   return heridasTotales(u, her) < heridasMaximas(u, her)
 }
 
-/** Heridas que reanima: 1D3, con lo que cambian los Guerreros y el Reanimador. */
+/** Heridas que reanima: 1D3, con lo que agregan los Guerreros y el Reanimador. */
 export function tirarReanimacion(p: Partida, u: UnidadEnMesa, extra = 0): { total: number; detalle: string } {
   const partes: string[] = []
   let total = 0
@@ -81,13 +81,16 @@ export function tirarReanimacion(p: Partida, u: UnidadEnMesa, extra = 0): { tota
     total += n
     partes.push(`${n} (${de})`)
   }
-  if (!tieneClave(u, 'Guerreros Necrones')) sumar(dado(3), '1D3')
-  else if (enObjetivoSuyo(p, u)) sumar(dado(3) + 3, '1D3+3, Guerreros en un objetivo que controlan')
-  else sumar(dado(6), '1D6 de los Guerreros')
   const reanimador = p.mesa.unidades.some(
-    x => x.bando === u.bando && enCampo(x) && x.unidadId === 'reanimadorCanoptico' && distancia(x, u) <= 12
+    x => x.bando === u.bando && enCampo(x) && x.unidadId === 'reanimadorCanoptico' && distancia(x, u) <= 3
   )
-  if (reanimador) sumar(dado(3), '1D3 del Reanimador a 12" o menos')
+  const tirarDados = () => [dado(3), reanimador ? dado(3) : 0]
+  let dados = tirarDados()
+  // Su número es legión: repite todos los dados si salieron bajo el promedio.
+  const repite = tieneClave(u, 'Guerreros Necrones') && dados[0] + dados[1] < (reanimador ? 4 : 2)
+  if (repite) dados = tirarDados()
+  sumar(dados[0], repite ? '1D3, repetido por los Guerreros' : '1D3')
+  if (reanimador) sumar(dados[1], '1D3 del Reanimador a 3" o menos')
   if (extra) sumar(extra, 'por la estratagema')
   return { total, detalle: partes.join(' + ') }
 }
