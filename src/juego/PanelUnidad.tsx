@@ -1,6 +1,7 @@
 import type { Terreno, UnidadEnMesa } from '../types/tablero'
 import { distancia, lineaDeVision } from '../engine/geometria'
-import { aplicarDano, heridasMaximas, heridasTotales } from '../engine/heridas'
+import { componentesDe } from '../engine/adjuntas'
+import { aplicarDano, hayHerida, heridasDeLaHerida, heridasMaximas, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import { estaViva } from '../partida/fases'
 import styles from './PanelUnidad.module.css'
@@ -45,7 +46,7 @@ export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambia
     })
   }
   const total = heridasTotales(unidad, stats.HER)
-  const enHerida = unidad.heridasRestantes ?? stats.HER
+  const enHerida = heridasDeLaHerida(unidad, stats.HER)
   const marcas = unidad.marcas.flatMap(m => NOMBRE_MARCA[m] ?? [])
 
   return (
@@ -89,6 +90,14 @@ export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambia
         <span className={styles.vida}>
           <strong>{total}</strong> de {heridasMaximas(unidad, stats.HER)} heridas
           {unidad.miniaturas > 1 || (unidad.miniaturasIniciales ?? 1) > 1 ? ` · ${unidad.miniaturas} minis` : ''}
+          {unidad.adjuntos &&
+            componentesDe(unidad)
+              .slice(1)
+              .map(c => (
+                <small key={c.perfil.id} className={styles.adjunto}>
+                  {c.perfil.nombre}: {c.miniaturas > 0 ? `${c.restan} de ${c.perfil.stats.HER}` : 'eliminado'}
+                </small>
+              ))}
         </span>
         <button className={styles.boton} onClick={() => danar(1)}>
           −1 herida
@@ -98,7 +107,7 @@ export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambia
             −1 mini
           </button>
         )}
-        <button className={styles.boton} onClick={() => danar(-1)} disabled={enHerida >= stats.HER}>
+        <button className={styles.boton} onClick={() => danar(-1)} disabled={!hayHerida(unidad, stats.HER)}>
           +1
         </button>
       </div>

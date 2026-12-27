@@ -45,7 +45,13 @@ export function entradasDe(antes: Partida, despues: Partida, a: AccionPartida): 
       return [...usadas, ...de(a.unidad.instanciaId, vuelven > 0 ? `reanimó ${vuelven} ${vuelven === 1 ? 'miniatura' : 'miniaturas'}` : 'reanimó heridas')]
     }
     case 'elegirDoctrina':
-      return [anotar('propio', `Eligió ${DOCTRINAS_COMBATE.find(d => d.id === a.doctrina)?.nombre}`)]
+      return [
+        anotar(
+          'propio',
+          `Eligió ${DOCTRINAS_COMBATE.find(d => d.id === a.doctrina)?.nombre}` +
+            (a.para ? ` para ${a.para.flatMap(id => resolverUnidad(unidad(id)!)?.nombre ?? []).join(' y ')}` : '')
+        ),
+      ]
     default:
       return usadas
   }

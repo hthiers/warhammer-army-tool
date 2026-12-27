@@ -154,3 +154,9 @@
   composes: boton;
   margin-left: auto;
 }
+
+.adjunto {
+  display: block;
+  font-size: 14px;
+  color: var(--text-secondary);
+}

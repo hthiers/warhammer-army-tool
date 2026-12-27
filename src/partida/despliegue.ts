@@ -1,8 +1,9 @@
-import type { Lado, MedidasMesa, Punto, UnidadEnMesa, ZonaDespliegue } from '../types/tablero'
+import type { AdjuntoEnMesa, Lado, MedidasMesa, Punto, UnidadEnMesa, ZonaDespliegue } from '../types/tablero'
 import { FACCIONES_MAP } from '../data/facciones'
 import { radioPorMiniaturas } from '../data/tablero/estadoTablero'
 import { puntoEnPoligono } from '../engine/geometria'
-import type { EjercitoPartida, Partida } from './tipos'
+import type { EjercitoPartida, Partida, UnidadDeLista } from './tipos'
+import { hayLugar, perfilDe } from './ejercito'
 import { HOLGURA, cabeEnZona, caja, zonaDe } from './zonas'
 import { sugerirUbicaciones } from './sugerencia'
 
@@ -17,9 +18,28 @@ const PASO_BUSQUEDA = 0.5
 function unidadesDe(e: EjercitoPartida, bando: Lado): UnidadEnMesa[] {
   const faccion = FACCIONES_MAP[e.faccionId]
   if (!faccion) return []
+  const esPersonaje = (x: UnidadDeLista) => !!perfilDe(faccion, x)?.palabrasClave.includes('Personaje')
+  const unidos = e.unidades.filter(u => {
+    const destino = e.unidades.find(x => x.id === u.lideraA)
+    return destino && hayLugar(faccion, e.unidades, u, destino)
+  })
   return e.unidades.flatMap(u => {
+    if (unidos.includes(u)) return []
     const perfil = faccion.unidades.find(x => x.id === u.unidadId)
     if (!perfil) return []
+    const adjuntos: AdjuntoEnMesa[] = unidos
+      .filter(x => x.lideraA === u.id)
+      // El séquito cuenta como tropa: recibe el daño antes que los personajes.
+      .sort((a, b) => Number(esPersonaje(a)) - Number(esPersonaje(b)))
+      .map(x => {
+        const { HER } = perfilDe(faccion, x)!.stats
+        return {
+          unidadId: x.unidadId, miniaturas: x.miniaturas, iniciales: x.miniaturas, her: HER, heridasRestantes: HER,
+          // La IA prefiere el Orbe a la flecha de taquiones cuando lidera a otros.
+          ...(bando === 'oponente' && x.unidadId === 'senorSupremo' && { orbe: '' }),
+        }
+      })
+    const miniaturas = u.miniaturas + adjuntos.reduce((s, a) => s + a.miniaturas, 0)
     return [
       {
         // Con prefijo de bando: una misma lista puede jugar en los dos lados.
@@ -28,11 +48,12 @@ function unidadesDe(e: EjercitoPartida, bando: Lado): UnidadEnMesa[] {
         faccionId: e.faccionId,
         bando,
         pos: { x: 0, y: 0 },
-        radio: radioPorMiniaturas(u.miniaturas),
-        miniaturas: u.miniaturas,
-        miniaturasIniciales: u.miniaturas,
+        radio: radioPorMiniaturas(miniaturas),
+        miniaturas,
+        miniaturasIniciales: miniaturas,
         heridasRestantes: perfil.stats.HER,
         marcas: [],
+        ...(adjuntos.length > 0 && { adjuntos }),
       },
     ]
   })

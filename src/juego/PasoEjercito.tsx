@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { DatosFaccion } from '../types'
 import type { EjercitoPartida, ListaEjercito, UnidadDeLista } from '../partida/tipos'
-import { dpUsados, ejercitoDeLista, presupuestoDP, puntosDe } from '../partida/ejercito'
+import { dpUsados, ejercitoDeLista, hayLugar, perfilDe, presupuestoDP, puedeLiderar, puntosDe, unirLideres } from '../partida/ejercito'
 import { FACCIONES, FACCIONES_MAP } from '../data/facciones'
 import { miniaturasPorDefecto } from '../data/tablero/estadoTablero'
 import { IconoTipo, tipoDeFicha } from '../mapa/fichas'
@@ -133,7 +133,10 @@ export function PasoEjercito(props: Props) {
 // ─── Editor de lista ─────────────────────────────────────────────────────────
 
 function Editor(props: { inicial: ListaEjercito; onCancelar: () => void; onGuardar: (l: ListaEjercito) => void }) {
-  const [lista, setLista] = useState(props.inicial)
+  const [lista, setLista] = useState(() => {
+    const f = FACCIONES_MAP[props.inicial.faccionId]
+    return { ...props.inicial, unidades: unirLideres(f, props.inicial.unidades) }
+  })
   const faccion = FACCIONES_MAP[lista.faccionId]
   const pts = puntosDe(faccion, lista.unidades)
   const presupuesto = presupuestoDP(pts)
@@ -162,13 +165,13 @@ function Editor(props: { inicial: ListaEjercito; onCancelar: () => void; onGuard
     const perfil = faccion.unidades.find(u => u.id === unidadId)
     if (!perfil) return
     const nueva: UnidadDeLista = { id: nuevoId(), unidadId, miniaturas: miniaturasPorDefecto(perfil) }
-    setLista({ ...lista, unidades: [...lista.unidades, nueva] })
+    setLista({ ...lista, unidades: unirLideres(faccion, [...lista.unidades, nueva]) })
   }
 
   function quitar(unidadId: string) {
     const i = lista.unidades.map(u => u.unidadId).lastIndexOf(unidadId)
     if (i < 0) return
-    setLista({ ...lista, unidades: lista.unidades.filter((_, j) => j !== i) })
+    setLista({ ...lista, unidades: unirLideres(faccion, lista.unidades.filter((_, j) => j !== i)) })
   }
 
   function guardar() {
@@ -250,6 +253,14 @@ function Editor(props: { inicial: ListaEjercito; onCancelar: () => void; onGuard
         </ul>
       </section>
 
+      <Lideres
+        faccion={faccion}
+        unidades={lista.unidades}
+        onUnir={(id, lideraA) =>
+          setLista({ ...lista, unidades: unirLideres(faccion, lista.unidades.map(u => (u.id === id ? { ...u, lideraA } : u))) })
+        }
+      />
+
       <div className={styles.pieEditor}>
         <label className={styles.campoNombre}>
           <span className={styles.subtitulo}>Nombre</span>
@@ -270,5 +281,63 @@ function Editor(props: { inicial: ListaEjercito; onCancelar: () => void; onGuard
         </div>
       </div>
     </div>
+  )
+}
+
+// ─── Quién lidera a quién ────────────────────────────────────────────────────
+
+/** Los líderes y apoyos forman una sola unidad con la que lideran (19.01). */
+function Lideres(props: {
+  faccion: DatosFaccion
+  unidades: UnidadDeLista[]
+  onUnir: (id: string, lideraA: string | null) => void
+}) {
+  const { faccion, unidades, onUnir } = props
+  const lideres = unidades.filter(u => perfilDe(faccion, u)?.adjunta)
+  if (lideres.length === 0) return null
+  const nombre = (u: UnidadDeLista) => {
+    const iguales = unidades.filter(x => x.unidadId === u.unidadId)
+    return `${perfilDe(faccion, u)?.nombre}${iguales.length > 1 ? ` ${iguales.indexOf(u) + 1}` : ''}`
+  }
+  return (
+    <section className={styles.seccion}>
+      <h3 className={styles.subtitulo}>Líderes y apoyos</h3>
+      <p className={styles.notaLideres}>Van dentro de su unidad: se mueven, atacan y reciben daño con ella. Cada unidad admite un líder y un apoyo; el séquito, solo donde ya va un Criptecnólogo.</p>
+      {lideres.map(l => {
+        const perfil = perfilDe(faccion, l)!
+        const destinos = unidades.filter(x => puedeLiderar(perfil, perfilDe(faccion, x)))
+        return (
+          <div key={l.id} className={styles.lider}>
+            <span className={styles.unidadNombre}>
+              {nombre(l)} <span className={styles.dp}>{perfil.adjunta!.rol}</span>
+            </span>
+            {destinos.length === 0 ? (
+              <span className={styles.unidadPts}>No hay en la lista una unidad a la que pueda unirse.</span>
+            ) : (
+              <div className={styles.fichas}>
+                {destinos.map(d => (
+                  <button
+                    key={d.id}
+                    className={l.lideraA === d.id ? styles.chipActivo : styles.chip}
+                    aria-pressed={l.lideraA === d.id}
+                    disabled={!hayLugar(faccion, unidades, l, d)}
+                    onClick={() => onUnir(l.id, d.id)}
+                  >
+                    {nombre(d)}
+                  </button>
+                ))}
+                <button
+                  className={l.lideraA ? styles.chip : styles.chipActivo}
+                  aria-pressed={!l.lideraA}
+                  onClick={() => onUnir(l.id, null)}
+                >
+                  Va solo
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </section>
   )
 }

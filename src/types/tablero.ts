@@ -64,6 +64,17 @@ export const MARCAS_ESTADO: MarcaEstado[] = [
   'destruida',
 ]
 
+/** Líder o apoyo dentro de una unidad adjunta (19). */
+export interface AdjuntoEnMesa {
+  unidadId: string
+  miniaturas: number
+  iniciales: number
+  her: number
+  heridasRestantes: number
+  /** Lleva el Orbe de resurrección: '' sin usar, o el turno en que lo usó. */
+  orbe?: string
+}
+
 export interface UnidadEnMesa {
   /** Identificador de esta instancia — permite dos escuadras de la misma unidad. */
   instanciaId: string
@@ -75,7 +86,7 @@ export interface UnidadEnMesa {
   pos: Punto
   /** Huella aproximada; se deriva del número de miniaturas. */
   radio: Pulgadas
-  /** Miniaturas todavía en pie. */
+  /** Miniaturas todavía en pie, con las de los personajes unidos. */
   miniaturas: number
   /** Tamaño de la escuadra al desplegar. Es la referencia para medir el desgaste. */
   miniaturasIniciales?: number
@@ -86,6 +97,8 @@ export interface UnidadEnMesa {
    */
   heridasRestantes?: number
   marcas: MarcaEstado[]
+  /** Personajes unidos a esta unidad: se mueven, atacan y caen con ella. */
+  adjuntos?: AdjuntoEnMesa[]
   /** instanciaId de la unidad a la que va adjunta. */
   adjuntoA?: string
 }

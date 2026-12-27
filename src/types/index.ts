@@ -11,6 +11,9 @@ export interface ArmaDistancia {
   especial?: string
   opcional?: boolean
   esAlternativa?: boolean
+  /** En una unidad adjunta: de qué componente es y cuántas miniaturas suyas quedan. */
+  portador?: number
+  minis?: number
 }
 
 export interface ArmaCombate {
@@ -23,7 +26,12 @@ export interface ArmaCombate {
   especial?: string
   opcional?: boolean
   esAlternativa?: boolean
+  /** En una unidad adjunta: de qué componente es y cuántas miniaturas suyas quedan. */
+  portador?: number
+  minis?: number
 }
+
+export type Arma = ArmaDistancia | ArmaCombate
 
 // ─── Unidad ──────────────────────────────────────────────────────────────────
 
@@ -43,7 +51,8 @@ export interface Habilidad {
 }
 
 export interface Adjunta {
-  rol: 'Líder' | 'Apoyo'
+  /** El séquito solo entra a una unidad que ya lleva a un Criptecnólogo, y cuenta como tropa. */
+  rol: 'Líder' | 'Apoyo' | 'Séquito'
   unidades: string[]
 }
 
@@ -67,6 +76,8 @@ export interface Bono {
     aislado?: number
     /** Le quedan estas heridas o menos. */
     heridas?: number
+    /** Está unida a otra unidad. */
+    lidera?: boolean
   }
   A?: number
   F?: number
@@ -76,7 +87,18 @@ export interface Bono {
   impactar?: number
   herir?: number
   sostenidos?: number
+  letales?: boolean
+  /** Impacto crítico desde este número sin modificar. */
+  critico?: number
   repite?: { impactar?: 'unos' | 'todo'; herir?: 'unos' | 'todo'; dano?: boolean }
+}
+
+/** Lo que las reglas le permiten a una unidad pese a haber avanzado o retrocedido. */
+export interface Permisos {
+  dispararTrasAvanzar: boolean
+  dispararTrasRetroceder: boolean
+  cargarTrasAvanzar: boolean
+  cargarTrasRetroceder: boolean
 }
 
 export interface Unidad {
@@ -95,6 +117,9 @@ export interface Unidad {
   combate: ArmaCombate[]
   habilidades: Habilidad[]
   bonos?: Bono[]
+  permisos?: Partial<Permisos>
+  /** Resta esto al Daño de cada ataque que se le asigna (mínimo 1). */
+  restaDano?: number
   estratagemasRelacionadas: string[]
   adjunta?: Adjunta
 }

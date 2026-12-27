@@ -5,6 +5,7 @@ import { ESTRATAGEMAS } from '../data/necrones/estratagemas'
 import { enCampo } from '../engine/ataque'
 import { RANGO_OBJETIVO, controlObjetivo, distancia, distanciaAPunto } from '../engine/geometria'
 import { heridasMaximas, heridasTotales } from '../engine/heridas'
+import { ocDe } from '../engine/adjuntas'
 import { resolverUnidad } from '../engine/informe'
 import type { EstratagemaUsada, Partida } from './tipos'
 
@@ -47,11 +48,22 @@ export function enVigor(p: Partida, id: IdEstratagemaIA, unidadId: string): bool
   return (p.juego.estratagemas ?? []).some(x => x.id === id && x.unidadId === unidadId && x.momento === momento(p))
 }
 
+const turno = (p: Partida) => `${p.juego.ronda}-${p.juego.turnoDe}`
+
+/** La unidad puede activar su Orbe: una vez por batalla, y solo una unidad por turno. */
+export function tieneOrbe(p: Partida, u: UnidadEnMesa): boolean {
+  if (p.mesa.unidades.some(x => x.adjuntos?.some(a => a.orbe === turno(p)))) return false
+  return u.adjuntos?.some(a => a.orbe === '' && a.miniaturas > 0) ?? false
+}
+
+export function gastarOrbe(p: Partida, u: UnidadEnMesa): UnidadEnMesa {
+  return { ...u, adjuntos: u.adjuntos?.map(a => (a.orbe === '' && a.miniaturas > 0 ? { ...a, orbe: turno(p) } : a)) }
+}
+
 export const tieneClave = (u: UnidadEnMesa, clave: string) => resolverUnidad(u)?.palabrasClave.includes(clave) ?? false
 
 // ─── Objetivos ───────────────────────────────────────────────────────────────
 
-const ocDe = (u: UnidadEnMesa) => (resolverUnidad(u)?.stats.OC ?? 0) * u.miniaturas
 
 export function objetivosAlAlcance(p: Partida, u: UnidadEnMesa): ObjetivoMesa[] {
   return p.mesa.objetivos.filter(o => distanciaAPunto(u, o.pos) <= RANGO_OBJETIVO)
@@ -73,8 +85,8 @@ export function puedeReanimar(u: UnidadEnMesa): boolean {
   return heridasTotales(u, her) < heridasMaximas(u, her)
 }
 
-/** Heridas que reanima: 1D3, con lo que agregan los Guerreros y el Reanimador. */
-export function tirarReanimacion(p: Partida, u: UnidadEnMesa, extra = 0): { total: number; detalle: string } {
+/** Heridas que reanima: 1D3 (1D6 con el Orbe), con lo que agregan los Guerreros y el Reanimador. */
+export function tirarReanimacion(p: Partida, u: UnidadEnMesa, extra = 0, caras = 3): { total: number; detalle: string } {
   const partes: string[] = []
   let total = 0
   const sumar = (n: number, de: string) => {
@@ -84,12 +96,12 @@ export function tirarReanimacion(p: Partida, u: UnidadEnMesa, extra = 0): { tota
   const reanimador = p.mesa.unidades.some(
     x => x.bando === u.bando && enCampo(x) && x.unidadId === 'reanimadorCanoptico' && distancia(x, u) <= 3
   )
-  const tirarDados = () => [dado(3), reanimador ? dado(3) : 0]
+  const tirarDados = () => [dado(caras), reanimador ? dado(3) : 0]
   let dados = tirarDados()
   // Su número es legión: repite todos los dados si salieron bajo el promedio.
-  const repite = tieneClave(u, 'Guerreros Necrones') && dados[0] + dados[1] < (reanimador ? 4 : 2)
+  const repite = tieneClave(u, 'Guerreros Necrones') && dados[0] + dados[1] < (caras + 1) / 2 + (reanimador ? 2 : 0)
   if (repite) dados = tirarDados()
-  sumar(dados[0], repite ? '1D3, repetido por los Guerreros' : '1D3')
+  sumar(dados[0], `1D${caras}${repite ? ', repetido por los Guerreros' : ''}`)
   if (reanimador) sumar(dados[1], '1D3 del Reanimador a 3" o menos')
   if (extra) sumar(extra, 'por la estratagema')
   return { total, detalle: partes.join(' + ') }

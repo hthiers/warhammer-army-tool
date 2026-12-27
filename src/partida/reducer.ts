@@ -74,7 +74,8 @@ export type AccionPartida =
   | { tipo: 'reanimarIA'; unidad: UnidadEnMesa; estratagema?: EstratagemaUsada }
   /** Una tuya: descuenta los PM y queda anotada. El efecto lo aplicas tú. */
   | { tipo: 'usarEstratagema'; uso: EstratagemaUsada }
-  | { tipo: 'elegirDoctrina'; doctrina: DoctrinaId }
+  /** `para`: solo esas unidades (Visión estratégica), sin gastar la de la batalla. */
+  | { tipo: 'elegirDoctrina'; doctrina: DoctrinaId; para?: string[] }
   /** Terminaste de mover y la IA puede reaccionar antes de cambiar de fase. */
   | { tipo: 'finMovimiento' }
   | { tipo: 'anotar'; resumen: string; lado: Lado }
@@ -172,6 +173,7 @@ function avanzarFase(p: Partida): Partida {
       evento: null,
       recorrido: {},
       doctrina: turnoDe === 'propio' ? null : p.juego.doctrina,
+      doctrinaDe: turnoDe === 'propio' ? {} : p.juego.doctrinaDe,
     },
     mesa: {
       ...p.mesa,
@@ -374,6 +376,10 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
     case 'usarEstratagema':
       return gastar(p, a.uso)
     case 'elegirDoctrina':
+      if (a.para) {
+        const suyas = Object.fromEntries(a.para.map(id => [id, a.doctrina]))
+        return { ...p, juego: { ...p.juego, doctrinaDe: { ...p.juego.doctrinaDe, ...suyas } } }
+      }
       return {
         ...p,
         juego: { ...p.juego, doctrina: a.doctrina, doctrinasUsadas: [...(p.juego.doctrinasUsadas ?? []), a.doctrina] },

@@ -5,6 +5,7 @@ import { MESA_ALTO, MESA_ANCHO } from '../types/tablero'
 import type { ObjetivoMesa, PiezaTerreno, ZonaDespliegue } from '../types/tablero'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import { FUERA_DE_AMENAZA, controlObjetivo, distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../engine/geometria'
+import { ocDe } from '../engine/adjuntas'
 import { heridasMaximas, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import type { Asiento, Camara } from './camara'
@@ -782,7 +783,7 @@ export function MapaJuego(props: Props) {
           {layout.objetivos.map(o => {
             const c = s(o.pos)
             const ctrl = mostrarControl
-              ? controlObjetivo(o, enMesa, u => (resolverUnidad(u)?.stats.OC ?? 0) * u.miniaturas)
+              ? controlObjetivo(o, enMesa, ocDe)
               : null
             const claseObj =
               ctrl?.controlaA === 'propio'

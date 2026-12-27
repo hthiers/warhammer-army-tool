@@ -7,7 +7,7 @@ import { GUIA_FASE, MARCA_DE_ACCION, aptitud, estaHecha, estaViva, trabadaCon } 
 import { usoDe, vigentesEn } from '../partida/misEstratagemas'
 import type { AccionIA } from '../partida/oponente'
 import { claveIA, decidirIA, eligeCombate, evasivos, nombreDirectiva, planDe, preventivos, tocaIA } from '../partida/oponente'
-import { permisosDe, usaDoctrinas } from '../partida/permisos'
+import { conSemicompania, conVision, permisosDe, usaDoctrinas } from '../partida/permisos'
 import { DOCTRINAS_COMBATE } from '../data/spacemarines/reglasFaccion'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import { armasDe, blancosDe, esUnica, motivoNoBlanco } from '../engine/ataque'
@@ -85,10 +85,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   const terreno = useMemo(() => terrenoDePiezas(partida.mesa.piezas), [partida.mesa.piezas])
 
   const unicas = juego.unicas
-  const { doctrina } = juego
+  const { doctrina, doctrinaDe } = juego
   const { preparacion } = partida
-  // Solo depende de la doctrina y de los ejércitos.
-  const permisos = useMemo(() => permisosDe(partida), [doctrina, preparacion])
+  // Solo depende de las doctrinas y de los ejércitos.
+  const permisos = useMemo(() => permisosDe(partida), [doctrina, doctrinaDe, preparacion])
   const reglas = useMemo(() => ({ unidades, terreno, unicas: unicas ?? [], permisos }), [unidades, terreno, unicas, permisos])
 
   // ── Ataque abierto ──
@@ -338,6 +338,8 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   /** Se puede elegir ahora: en tu fase de mando, si queda alguna. */
   const faltaDoctrina =
     tuTurno && fase === 'mando' && usaDoctrinas(partida) && !doctrina && (juego.doctrinasUsadas?.length ?? 0) < DOCTRINAS_COMBATE.length
+  const capitanes =
+    tuTurno && fase === 'mando' ? conVision(partida).filter(u => !doctrinaDe?.[u.instanciaId]) : []
   const nombreDoctrina = DOCTRINAS_COMBATE.find(d => d.id === doctrina)?.nombre
   const directiva = tuTurno ? null : nombreDirectiva(plan)
   const guia = ataque && atacante
@@ -419,7 +421,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         <span className={aviso ? styles.aviso : styles.texto} aria-live="polite">
           {aviso ?? guia}
         </span>
-        {faltaDoctrina && !actuaIA && (
+        {(faltaDoctrina || capitanes.length > 0) && !actuaIA && (
           <button className={styles.contador} onClick={() => setEligeDoctrina(true)}>
             Doctrina
           </button>
@@ -600,9 +602,14 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
       )}
       {eligeDoctrina && (
         <DialogoDoctrina
+          ejercito={faltaDoctrina}
           usadas={juego.doctrinasUsadas ?? []}
-          onElegir={id => {
-            despachar({ tipo: 'elegirDoctrina', doctrina: id })
+          capitanes={capitanes.map(u => ({ id: u.instanciaId, nombre: nombreDe(u) }))}
+          tenientes={conSemicompania(partida)
+            .filter(u => !doctrinaDe?.[u.instanciaId])
+            .map(u => ({ id: u.instanciaId, nombre: nombreDe(u) }))}
+          onElegir={(id, para) => {
+            despachar({ tipo: 'elegirDoctrina', doctrina: id, para })
             setEligeDoctrina(false)
           }}
           onCerrar={() => setEligeDoctrina(false)}

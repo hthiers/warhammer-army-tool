@@ -29,3 +29,41 @@
 .opcion:disabled {
   opacity: 0.45;
 }
+
+.destinos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.destino,
+.destinoActivo {
+  min-height: 48px;
+  padding: 8px 14px;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: var(--border);
+  border-radius: var(--radius-md);
+}
+
+.destinoActivo {
+  color: #fff;
+  background: #2f6fb5;
+}
+
+.copia {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.copia input {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}

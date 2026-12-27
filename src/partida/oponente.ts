@@ -16,12 +16,15 @@ import {
   movimiento,
   puntoEnPoligono,
 } from '../engine/geometria'
-import { heridasTotales, reanimar } from '../engine/heridas'
+import { heridasMaximas, heridasTotales, reanimar } from '../engine/heridas'
+import { ocDe } from '../engine/adjuntas'
 import { resolverUnidad } from '../engine/informe'
 import {
   enObjetivoSuyo,
   objetivosAlAlcance,
+  gastarOrbe,
   puedeReanimar,
+  tieneOrbe,
   puedeUsar,
   tieneClave,
   tirarReanimacion,
@@ -84,7 +87,6 @@ const rolDe = (u: UnidadEnMesa): RolIA => {
   const p = resolverUnidad(u)
   return p ? rolDeUnidad(p) : 'linea'
 }
-const ocDe = (u: UnidadEnMesa) => (resolverUnidad(u)?.stats.OC ?? 0) * u.miniaturas
 
 /** Cambia cada vez que alguien actúa: indica que hay que decidir de nuevo. */
 export function claveIA(p: Partida): string {
@@ -119,7 +121,7 @@ export function tocaIA(p: Partida): boolean {
   if (p.juego.ataque) return false
   if (p.juego.fase === 'combate') {
     const elige = eligeCombate(p)
-    return elige === 'oponente' || !!contraofensiva(p) || (elige === null && !!servidumbre(p))
+    return elige === 'oponente' || !!contraofensiva(p) || (elige === null && !!(servidumbre(p) || orbe(p)))
   }
   return p.juego.turnoDe === 'oponente' || !!reaccionDeDisparo(p) || !!drenaje(p)
 }
@@ -163,6 +165,14 @@ const masDanada = (p: Partida) =>
 function servidumbre(p: Partida): Uso | null {
   if (p.juego.turnoDe !== 'oponente' || p.juego.fase !== 'combate') return null
   return primerUso(p, 'servidumbreEterna', masDanada(p).filter(u => !tieneClave(u, 'Monstruo') && enObjetivoSuyo(p, u)))
+}
+
+/** Orbe de resurrección, si faltan más heridas que las que saca en promedio. */
+function orbe(p: Partida): UnidadEnMesa | undefined {
+  return masDanada(p).find(u => {
+    const { HER } = resolverUnidad(u)!.stats
+    return tieneOrbe(p, u) && heridasMaximas(u, HER) - heridasTotales(u, HER) >= 4
+  })
 }
 
 /** Drenaje de Potencialidades: reanima en tu fase de mando. */
@@ -235,11 +245,11 @@ export function evasivos(p: Partida, atacante: UnidadEnMesa, blanco: UnidadEnMes
   return puedeUsar(p, 'protocolosEvasivos', blanco) ?? undefined
 }
 
-function accionReanimar(p: Partida, u: UnidadEnMesa, estratagema?: EstratagemaUsada): AccionIA {
+function accionReanimar(p: Partida, u: UnidadEnMesa, estratagema?: EstratagemaUsada, conOrbe = false): AccionIA {
   const extra = estratagema?.id === 'drenajePotencialidades' && tieneClave(u, 'Criptecnólogo') ? 1 : 0
-  const { total, detalle } = tirarReanimacion(p, u, extra)
+  const { total, detalle } = tirarReanimacion(p, u, extra, conOrbe ? 6 : 3)
   const her = resolverUnidad(u)!.stats.HER
-  const unidad = reanimar(u, her, total)
+  const unidad = reanimar(conOrbe ? gastarOrbe(p, u) : u, her, total)
   const vuelven = unidad.miniaturas - u.miniaturas
   const recupera = heridasTotales(unidad, her) - heridasTotales(u, her)
   const heridas = `Reanima ${recupera} ${recupera === 1 ? 'herida' : 'heridas'}`
@@ -248,7 +258,7 @@ function accionReanimar(p: Partida, u: UnidadEnMesa, estratagema?: EstratagemaUs
     tipo: 'reanimar',
     texto: vuelven > 0 ? `${heridas}: devuelve ${vuelven} ${vuelven === 1 ? 'miniatura' : 'miniaturas'} a la mesa` : heridas,
     porque:
-      `Protocolos de reanimación: sacó ${detalle}. Primero cura a la miniatura herida y después devuelve eliminadas, ` +
+      `${conOrbe ? 'Orbe de resurrección, una vez por batalla' : 'Protocolos de reanimación'}: sacó ${detalle}. Primero cura a la miniatura herida y después devuelve eliminadas, ` +
       `sin pasar de ${u.miniaturasIniciales ?? u.miniaturas}. Las que vuelven van en coherencia con su unidad.`,
     estado: { accion: 'paso' },
     unidad,
@@ -518,7 +528,7 @@ function elegirBlanco(u: UnidadEnMesa, blancos: UnidadEnMesa[], tirada: number, 
   const cerca = (a: UnidadEnMesa, b: UnidadEnMesa) => distancia(u, a) - distancia(u, b)
   const masMinis = (a: UnidadEnMesa, b: UnidadEnMesa) => b.miniaturas - a.miniaturas
   const heridas = (x: UnidadEnMesa) => heridasTotales(x, resolverUnidad(x)?.stats.HER ?? 1)
-  const entera = (x: UnidadEnMesa) => heridas(x) >= (x.miniaturasIniciales ?? x.miniaturas) * (resolverUnidad(x)?.stats.HER ?? 1)
+  const entera = (x: UnidadEnMesa) => heridas(x) >= heridasMaximas(x, resolverUnidad(x)?.stats.HER ?? 1)
   const orden = (f: (a: UnidadEnMesa, b: UnidadEnMesa) => number, lista = blancos) => [...lista].sort(f)[0]
 
   switch (tirada) {
@@ -736,7 +746,9 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
       const u = contra?.u ?? pendientes.filter(x => puedeCombatir(x, p)).sort((a, b) => cargo(a) - cargo(b))[0]
       if (!u) {
         const s = servidumbre(p)
+        const o = orbe(p)
         if (s) plan.accion = accionReanimar(p, s.u, s.estratagema)
+        else if (o) plan.accion = accionReanimar(p, o, undefined, true)
         break
       }
       const blanco = elegirBlanco(u, trabadaCon(u, unidades), 4, m)

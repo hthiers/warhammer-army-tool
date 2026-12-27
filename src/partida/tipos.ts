@@ -28,6 +28,8 @@ export interface UnidadDeLista {
   id: string
   unidadId: string
   miniaturas: number
+  /** Líder o apoyo: id de la entrada a la que va unido. null: va solo a propósito. */
+  lideraA?: string | null
 }
 
 /** Lista de ejército guardada aparte de la partida, para reusarla. */
@@ -165,6 +167,8 @@ export interface Partida {
     /** Doctrina de Combate activa, y las ya elegidas en la batalla. */
     doctrina?: DoctrinaId | null
     doctrinasUsadas?: DoctrinaId[]
+    /** Doctrina propia de una unidad (Visión estratégica), por instanciaId. */
+    doctrinaDe?: Record<string, DoctrinaId>
   }
 
   /** Turno enemigo en curso: el plan y en qué acción va, para retomarlo si la app se

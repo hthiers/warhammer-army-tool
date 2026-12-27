@@ -92,7 +92,8 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
       if (retrocedio && !puede?.cargarTrasRetroceder) return no('Retrocedió este turno: no puede cargar.')
       const cerca = unidades.filter(e => e.bando !== u.bando && enCampo(e) && distancia(u, e) <= DISTANCIA_CARGA)
       if (cerca.length === 0) return no('No hay enemigos a 12" o menos.')
-      return si('Puede cargar: tira 2D6 y arrástrala hasta el enemigo.')
+      const repite = perfil.habilidades.some(h => h.nombre === 'Valor imparable')
+      return si(`Puede cargar: tira 2D6${repite ? ' (puedes repetir la tirada por su Capitán)' : ''} y arrástrala hasta el enemigo.`)
     }
 
     case 'combate':

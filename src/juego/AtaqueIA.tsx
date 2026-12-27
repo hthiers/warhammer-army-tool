@@ -6,7 +6,10 @@ import {
   calcular,
   coberturaProbable,
   conPerdidas,
+  aplicarFallos,
   danar,
+  resolverDano,
+  salvaTras,
   esUnica,
   motivoNoArma,
   textoDados,
@@ -38,6 +41,8 @@ interface Tirada {
   /** Heridas que puedes salvar, y las que no. */
   heridas: number
   devastadoras: number
+  /** Dados que pasaron a otro grupo de la unidad porque el anterior cayó. */
+  resto?: { dados: number; de: string; dano: number; salvadas: number }
 }
 
 interface Props {
@@ -92,21 +97,37 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, recordar, o
   const perfiles = usos.flatMap((n, k) => (n > 0 ? [calcular(atacante, blanco, k, n, ctx, { cobertura, recorrido, repentino: accion.repentino, penaliza })] : []))
   const t = tiradas?.[i]
 
-  /** Aplica un arma y pasa a la siguiente que te pida dados. */
-  function resolver(lista: Tirada[], k: number, noSalva: number, previas: number, notas: string[]) {
-    const x = lista[k]
-    const d = danar(blanco, previas, noSalva + x.devastadoras, x.p)
-    const texto =
+  function nota(x: Tirada, salvadas: number, d: number): string {
+    return (
       `${x.p.nombre}: ${plural(x.dados, 'dado', 'dados')}, ${plural(x.impactos, 'impacto', 'impactos')}, ` +
-      `${plural(x.heridas + x.devastadoras, 'herida', 'heridas')}. ` +
-      `${x.heridas > 0 && x.p.salva !== null ? `Salvas ${x.heridas - noSalva}. ` : ''}Daño: ${d}.`
-    avanzar(lista, k + 1, previas + d, [...notas, texto])
+      `${plural(x.heridas + x.devastadoras, 'herida', 'heridas')}. ${salvadas > 0 ? `Salvas ${salvadas}. ` : ''}Daño: ${d}.`
+    )
   }
 
-  function avanzar(lista: Tirada[], k: number, previas: number, notas: string[]) {
+  /** Aplica un arma y pasa a la siguiente que te pida dados. */
+  function resolver(lista: Tirada[], k: number, noSalva: number, previas: number, notas: string[]): void {
+    const x = lista[k]
+    const dados = x.resto?.dados ?? x.heridas
+    const r = aplicarFallos(blanco, previas, dados, noSalva, x.p)
+    const antes = salvaTras(blanco, previas, x.p)
+    const resto = { dano: (x.resto?.dano ?? 0) + r.perdidas, salvadas: x.resto?.salvadas ?? 0 }
+    if (r.restan > 0) {
+      // Cayó el grupo que recibía: los dados más altos pasan al siguiente.
+      const ahora = salvaTras(blanco, previas + r.perdidas, x.p)
+      const sigue = lista.map((y, j) => (j === k ? { ...y, resto: { ...resto, dados: r.restan, de: ahora.nombre } } : y))
+      if (ahora.salva === antes.salva) return resolver(sigue, k, noSalva - r.usados, previas + r.perdidas, notas)
+      return avanzar(sigue, k, previas + r.perdidas, notas)
+    }
+    const d = r.perdidas + danar(blanco, previas + r.perdidas, x.devastadoras, x.p)
+    const dano = resto.dano - r.perdidas + d
+    avanzar(lista, k + 1, previas + d, [...notas, nota(x, resto.salvadas + dados - noSalva, dano)])
+  }
+
+  function avanzar(lista: Tirada[], k: number, previas: number, notas: string[]): void {
     // Sin heridas que salvar, o sin salvación posible, no hay nada que preguntar.
-    if (k < lista.length && previas < total && (lista[k].heridas === 0 || lista[k].p.salva === null)) {
-      return resolver(lista, k, lista[k].heridas, previas, notas)
+    if (k < lista.length && previas < total) {
+      const dados = lista[k].resto?.dados ?? lista[k].heridas
+      if (dados === 0 || salvaTras(blanco, previas, lista[k].p).salva === null) return resolver(lista, k, dados, previas, notas)
     }
     setTiradas(lista)
     setI(previas >= total ? lista.length : k)
@@ -115,8 +136,15 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, recordar, o
     setLineas(notas)
   }
 
-  const enLaApp = (x: Tirada) =>
-    Array.from({ length: x.heridas }, () => 1 + Math.floor(Math.random() * 6)).filter(d => d < x.p.salva!).length
+  function enLaApp(lista: Tirada[], k: number) {
+    const x = lista[k]
+    const d = resolverDano(blanco, perdidas, x.resto?.dados ?? x.heridas, x.devastadoras, x.p)
+    avanzar(lista, k + 1, perdidas + d.perdidas, [
+      ...lineas,
+      nota(x, (x.resto?.salvadas ?? 0) + d.salvadas, (x.resto?.dano ?? 0) + d.perdidas),
+    ])
+  }
+  const porSalvar = t ? (t.resto?.dados ?? t.heridas) : 0
 
   return (
     <aside className={styles.panel} aria-label="Ataque de la IA">
@@ -202,12 +230,14 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, recordar, o
               {plural(t.heridas + t.devastadoras, 'herida', 'heridas')}
               {t.devastadoras > 0 && ` (${t.devastadoras} sin salvación)`}
             </small>
-            Tira {plural(t.heridas, 'salvación', 'salvaciones')}: salvas con {t.p.salva}+.
+            {t.resto
+              ? `Cayó el resto. ${plural(porSalvar, 'dado pasa', 'dados pasan')} a ${t.resto.de}: ${porSalvar === 1 ? 'el más alto' : 'los más altos'} que tiraste. Salva con ${salvaTras(blanco, perdidas, t.p).salva}+.`
+              : `Tira ${plural(porSalvar, 'salvación', 'salvaciones')}: salvas con ${salvaTras(blanco, perdidas, t.p).salva}+.`}
           </p>
           <span className={styles.sub}>¿Cuántas fallaste?</span>
-          <Numeros min={0} max={t.heridas} valor={falladas} onElegir={setFalladas} />
+          <Numeros min={0} max={porSalvar} valor={falladas} onElegir={setFalladas} />
           <div className={styles.fila}>
-            <button className={styles.boton} onClick={() => resolver(tiradas, i, enLaApp(t), perdidas, lineas)}>
+            <button className={styles.boton} onClick={() => enLaApp(tiradas, i)}>
               Tirar en la app
             </button>
             <button

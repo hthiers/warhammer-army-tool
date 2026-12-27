@@ -80,6 +80,9 @@ export const UNIDADES: Unidad[] = [
         desc: 'En tu fase de disparo, elige 1 unidad enemiga visible para esta miniatura y a 18" o menos de ella (salvo unidades con la habilidad Agente solitario que no formen parte de una unidad adjunta y estén a más de 12" de esta miniatura) y tira cuatro D6: esa unidad enemiga sufre 1 herida mortal por cada 4+.',
       },
     ],
+    bonos: [
+      { nombre: 'Portador de destrucción', modo: 'disparo', si: { lidera: true }, critico: 5 },
+    ],
     estratagemasRelacionadas: ['reanudacionMejorada', 'protocoloInmortal'],
     adjunta: {
       rol: 'Apoyo',
@@ -112,6 +115,10 @@ export const UNIDADES: Unidad[] = [
       },
     ],
     estratagemasRelacionadas: ['reanudacionMejorada', 'protocoloInmortal', 'guardiaInviolable'],
+    adjunta: {
+      rol: 'Séquito',
+      unidades: ['Guerreros Necrones', 'Inmortales'],
+    },
   },
   {
     id: 'pretorianos',
@@ -140,6 +147,7 @@ export const UNIDADES: Unidad[] = [
         desc: 'Puedes repetir las tiradas de carga de esta unidad, y puede declarar una carga en un turno en el que haya retrocedido.',
       },
     ],
+    permisos: { cargarTrasRetroceder: true },
     estratagemasRelacionadas: ['reanudacionMejorada', 'protocoloInmortal'],
   },
   {
@@ -255,6 +263,7 @@ export const UNIDADES: Unidad[] = [
         desc: 'Al inicio de cada ronda de batalla, si esta miniatura es tu Señor de la Guerra, ganas 1PM.',
       },
     ],
+    restaDano: 1,
     estratagemasRelacionadas: ['reanudacionMejorada', 'protocoloInmortal'],
     adjunta: {
       rol: 'Líder',
@@ -318,6 +327,7 @@ export const UNIDADES: Unidad[] = [
         desc: 'Una vez por batalla, al inicio de cualquier fase, elige una unidad Necrones amiga acobardada a 12" o menos de esta miniatura: deja de estar acobardada.',
       },
     ],
+    permisos: { dispararTrasRetroceder: true, cargarTrasRetroceder: true },
     estratagemasRelacionadas: ['guardiaInviolable', 'protocoloInmortal', 'descargaGauss'],
     adjunta: {
       rol: 'Líder',

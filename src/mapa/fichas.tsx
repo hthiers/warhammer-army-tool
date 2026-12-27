@@ -1,4 +1,5 @@
 import type { UnidadEnMesa } from '../types/tablero'
+import { componentesDe } from '../engine/adjuntas'
 import { resolverUnidad } from '../engine/informe'
 
 // ─── Identificación de fichas ─────────────────────────────────────────────────
@@ -88,18 +89,20 @@ export function calcularEtiquetas(unidades: UnidadEnMesa[]): Map<string, Etiquet
   // Si dos tipos de unidad distintos comparten iniciales, ambos usan la versión larga.
   const tiposPorIniciales = new Map<string, Set<string>>()
   for (const u of unidades) {
-    const ini = iniciales(resolverUnidad(u)?.nombre ?? u.unidadId)
+    const ini = iniciales((componentesDe(u).find(c => c.miniaturas > 0)?.perfil ?? resolverUnidad(u))?.nombre ?? u.unidadId)
     if (!tiposPorIniciales.has(ini)) tiposPorIniciales.set(ini, new Set())
     tiposPorIniciales.get(ini)!.add(u.unidadId)
   }
   const res = new Map<string, EtiquetaFicha>()
   for (const u of unidades) {
-    const datos = resolverUnidad(u)
-    const completo = datos?.nombre ?? u.unidadId
+    // La ficha muestra a la tropa; la estrella avisa que lleva un personaje.
+    const datos = componentesDe(u).find(c => c.miniaturas > 0)?.perfil ?? resolverUnidad(u)
+    const corto = datos?.nombre ?? u.unidadId
+    const completo = resolverUnidad(u)?.nombre ?? corto
     const palabras = datos?.palabrasClave ?? []
-    let ini = iniciales(completo)
-    if ((tiposPorIniciales.get(ini)?.size ?? 0) > 1) ini = iniciales(completo, true)
-    let nombre = nombreCorto(completo)
+    let ini = iniciales(corto)
+    if ((tiposPorIniciales.get(ini)?.size ?? 0) > 1) ini = iniciales(corto, true)
+    let nombre = nombreCorto(corto)
     if ((cuenta.get(u.unidadId) ?? 0) > 1) {
       const n = (repetidas.get(u.unidadId) ?? 0) + 1
       repetidas.set(u.unidadId, n)
@@ -111,7 +114,7 @@ export function calcularEtiquetas(unidades: UnidadEnMesa[]): Map<string, Etiquet
       nombre,
       completo,
       tipo: tipoDeFicha(palabras),
-      personaje: palabras.some(p => p.toLowerCase() === 'personaje'),
+      personaje: (resolverUnidad(u)?.palabrasClave ?? palabras).some(p => p.toLowerCase() === 'personaje'),
     })
   }
   return res

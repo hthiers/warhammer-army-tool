@@ -156,9 +156,9 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, recordar, evasiv
     const salvas =
       normales === 0
         ? ''
-        : p.salva === null
+        : d.con.length === 0
           ? ' La IA no puede salvar.'
-          : ` La IA salva ${d.salvadas} con ${p.salva}+ (sacó ${d.salvaciones.join(', ')}).`
+          : ` La IA salva ${d.salvadas} con ${d.con.map(n => `${n}+`).join(' y ')} (sacó ${d.salvaciones.join(', ')}).`
     const linea =
       `${p.nombre}: ${plural(c.dados, 'dado', 'dados')}, ${plural(c.impactos, 'impacto', 'impactos')}, ` +
       `${plural(c.auto + r.exitos, 'herida', 'heridas')}.${salvas}` +
@@ -391,7 +391,7 @@ function PasoDados(props: {
       {pideCriticos && !!exitos && (
         <>
           <span className={styles.sub}>
-            De esos, ¿cuántos fueron {c.paso === 'herir' && p.critica < 6 ? `${p.critica} o más` : '6'}?
+            De esos, ¿cuántos fueron {c.paso === 'herir' && p.critica < 6 ? `${p.critica} o más` : c.paso === 'impactar' && p.criticoImpacto < 6 ? `${p.criticoImpacto} o más` : '6'}?
           </span>
           <Numeros min={0} max={exitos} valor={criticos} onElegir={setCriticos} />
         </>

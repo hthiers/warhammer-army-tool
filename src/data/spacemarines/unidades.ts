@@ -89,6 +89,9 @@ export const UNIDADES: Unidad[] = [
         desc: 'Esta miniatura tiene salvación invulnerable de 4+.',
       },
     ],
+    bonos: [
+      { nombre: 'Precisión táctica', si: { blanco: 'chico' }, letales: true },
+    ],
     estratagemasRelacionadas: ['transhuman', 'honrarCapitulo', 'armaduraDesden'],
     adjunta: {
       rol: 'Apoyo',

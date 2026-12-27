@@ -3,6 +3,7 @@ import type { ArmaCombate, ArmaDistancia, Estratagema } from '../types'
 import type { Fase, Lado, UnidadEnMesa } from '../types/tablero'
 import { FACCIONES_MAP } from '../data/facciones'
 import { GLOSARIO, GUIA_RAPIDA } from '../data/guiaRapida'
+import { componentesDe } from '../engine/adjuntas'
 import { heridasMaximas, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import { Icono, TRAZOS } from '../mapa/Icono'
@@ -111,14 +112,28 @@ function Ficha(props: { partida: Partida; unidadId: string | null; onUnidad: (id
         {grupo('Tus unidades', 'propio')}
         {grupo('Unidades de la IA', 'oponente')}
       </select>
-      <div className={styles.stats}>
-        {(['MOV', 'RES', 'SALV', 'INV', 'HER', 'LID', 'OC'] as const).map(k => (
-          <span key={k} className={styles.stat}>
-            <span>{k}</span>
-            <strong>{stats[k]}</strong>
-          </span>
-        ))}
-      </div>
+      {componentesDe(u).map((c, i, todos) => (
+        <div key={i}>
+          {todos.length > 1 && (
+            <p className={styles.dato}>
+              <strong>{c.perfil.nombre}</strong>: {c.miniaturas === 0 ? (c.iniciales === 1 ? 'eliminado' : 'eliminados') : `${c.miniaturas} de ${c.iniciales}`}
+            </p>
+          )}
+          <div className={styles.stats}>
+            {(['MOV', 'RES', 'SALV', 'INV', 'HER', 'LID', 'OC'] as const).map(k => (
+              <span key={k} className={styles.stat}>
+                <span>{k}</span>
+                <strong>{c.perfil.stats[k]}</strong>
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+      {u.adjuntos && (
+        <p className={styles.dato}>
+          Es una sola unidad. La atacan contra la RES de la tropa mientras quede alguna, y sus personajes son los últimos en recibir daño.
+        </p>
+      )}
       <p className={styles.dato}>
         {u.marcas.includes('destruida')
           ? 'Destruida.'

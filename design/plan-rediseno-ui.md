@@ -497,9 +497,15 @@ responden aquí, probando sobre la pantalla real.
   `bonos` guarda lo que cada habilidad cambia en los ataques y la app lo suma sola. La
   de Erradicadores sale de wh-rules.ru, la segunda fuente. Los destacamentos
   siguen siendo los de `docs/`; Escudo del Emperador y Fuerza de Recuperación todavía nombran
-  «Juramento y órdenes». Pendiente: lo que un líder le da a su unidad.
-- Falta: aplicar solas las estratagemas del jugador y las demás de la IA. El Orbe de
-  resurrección necesita unidades adjuntas, que la mesa todavía no modela.
+  «Juramento y órdenes».
+- Unidades adjuntas (`src/engine/adjuntas.ts`): líder, apoyo y séquito van dentro de la ficha
+  de su unidad y comparten perfil, armas, control y habilidades. El daño pasa por grupos y
+  los personajes caen al final (05.03 y 19). Se eligen en el editor de listas; si no, se unen
+  solos. La IA usa el Orbe de resurrección (en lugar de la flecha de taquiones) al final de su
+  fase de mando y de las fases de combate. Al Capitán y al Teniente les da su propia doctrina.
+  Pendiente: [PRECISIÓN], revivir a la miniatura que elija el jugador y separar daño a mano
+  entre personajes.
+- Falta: aplicar solas las estratagemas del jugador y las demás de la IA.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
   desesperada, agruparse y consolidar.
 

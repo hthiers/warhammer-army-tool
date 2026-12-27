@@ -1,6 +1,7 @@
 import type { UnidadEnMesa } from '../types/tablero'
 import { conPerdidas } from '../engine/ataque'
-import { heridasTotales } from '../engine/heridas'
+import { perfilEnTurno } from '../engine/adjuntas'
+import { grupoEnTurno, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import styles from './PanelAtaque.module.css'
 
@@ -25,7 +26,10 @@ export function ResultadoHeridas(props: { blanco: UnidadEnMesa; perdidas: number
   const total = heridasTotales(blanco, her)
   const despues = conPerdidas(blanco, her, perdidas)
   const bajas = blanco.miniaturas - despues.miniaturas
-  const restan = despues.heridasRestantes ?? her
+  // En una unidad adjunta, el daño puede haber pasado de la tropa al personaje.
+  const turno = grupoEnTurno(despues, her)
+  const { restan } = turno
+  const alPersonaje = despues.miniaturas > 0 && turno.indice > 0 ? perfilEnTurno(despues)?.nombre : null
   const corregir = (n: number) => onCambiar(Math.min(total, Math.max(0, perdidas + n)))
   return (
     <>
@@ -41,7 +45,7 @@ export function ResultadoHeridas(props: { blanco: UnidadEnMesa; perdidas: number
         <div className={styles.queda}>
           {despues.miniaturas === 0
             ? 'Destruida: retira la unidad de la mesa.'
-            : `Quedan ${plural(despues.miniaturas, 'mini', 'minis')}${her > 1 && restan < her ? `, una con ${plural(restan, 'herida', 'heridas')}` : ''}.`}
+            : `Quedan ${plural(despues.miniaturas, 'mini', 'minis')}${restan < turno.her ? `, una con ${plural(restan, 'herida', 'heridas')}` : ''}.${alPersonaje ? ` El próximo daño es para ${alPersonaje}.` : ''}`}
         </div>
       </div>
       <div className={styles.fila}>
@@ -51,7 +55,7 @@ export function ResultadoHeridas(props: { blanco: UnidadEnMesa; perdidas: number
         <button className={styles.boton} onClick={() => corregir(1)} disabled={perdidas >= total}>
           +1 herida
         </button>
-        {her > 1 && (
+        {turno.her > 1 && (
           <button className={styles.boton} onClick={() => corregir(restan)} disabled={perdidas >= total}>
             +1 baja
           </button>

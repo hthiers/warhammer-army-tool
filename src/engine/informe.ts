@@ -10,9 +10,9 @@ import type {
   Terreno,
   UnidadInforme,
 } from '../types/tablero'
+import { resolverUnidad } from './adjuntas'
 import { heridasDeLaHerida, heridasMaximas, heridasTotales } from './heridas'
 import { terrenoDePiezas } from '../data/tablero/footprints'
-import { FACCIONES_MAP } from '../data/facciones'
 import {
   alcanceArma,
   controlObjetivo,
@@ -45,9 +45,7 @@ function puedeDeclararCarga(u: UnidadEnMesa, distanciaAlBlanco: number): boolean
   return !u.marcas.some(m => IMPIDEN_CARGAR.includes(m))
 }
 
-export function resolverUnidad(u: UnidadEnMesa): Unidad | undefined {
-  return FACCIONES_MAP[u.faccionId]?.unidades.find(x => x.id === u.unidadId)
-}
+export { resolverUnidad }
 
 function nombreDe(u: UnidadEnMesa): string {
   return resolverUnidad(u)?.nombre ?? u.unidadId

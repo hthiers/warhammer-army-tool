@@ -1,8 +1,8 @@
-import type { Bono, ArmaCombate, ArmaDistancia, Unidad } from '../types'
+import type { Arma, Bono, Permisos, Unidad } from '../types'
 import type { Terreno, UnidadEnMesa } from '../types/tablero'
 import { ZONA_AMENAZA, alcanceArma, distancia, enCobertura, lineaDeVision } from './geometria'
-import { aplicarDano, heridasTotales } from './heridas'
-import { resolverUnidad } from './informe'
+import { perfilEnTurno, resolverUnidad } from './adjuntas'
+import { aplicarDano, grupoEnTurno, heridasTotales } from './heridas'
 
 // ─── Secuencia de ataque ─────────────────────────────────────────────────────
 //
@@ -10,11 +10,10 @@ import { resolverUnidad } from './informe'
 // tiran y qué resultado hace falta, y resuelve salvaciones y daño. No sabe quién tira:
 // cada paso acepta el resultado de unos dados físicos o de `tirar*`.
 //
-// No aplica las habilidades de cada unidad (repeticiones, bonos), solo las del arma.
+// De las habilidades de cada unidad aplica las que su ficha declara en `bonos`.
 // Ninguna ficha tiene hoy armas [INDIRECTA]: todo disparo exige ver al blanco.
 
 export type ModoAtaque = 'disparo' | 'combate'
-export type Arma = ArmaDistancia | ArmaCombate
 
 export const estaViva = (u: UnidadEnMesa) => !u.marcas.includes('destruida')
 export const enCampo = (u: UnidadEnMesa) => estaViva(u) && !u.marcas.includes('en_reserva')
@@ -35,15 +34,6 @@ const UNICO = /disparo único/i
 export const esGrande = (p: Unidad) => p.palabrasClave.some(k => k === 'Monstruo' || k === 'Vehículo')
 export const esUnica = (a: Arma) => tiene(a, UNICO)
 export const armasDe = (p: Unidad, modo: ModoAtaque): Arma[] => (modo === 'disparo' ? p.distancia : p.combate)
-
-/** Lo que las reglas del ejército le permiten a una unidad pese a haber avanzado o
- *  retrocedido. */
-export interface Permisos {
-  dispararTrasAvanzar: boolean
-  dispararTrasRetroceder: boolean
-  cargarTrasAvanzar: boolean
-  cargarTrasRetroceder: boolean
-}
 
 export interface Contexto {
   modo: ModoAtaque
@@ -82,6 +72,7 @@ export function motivoNoArma(u: UnidadEnMesa, blanco: UnidadEnMesa, i: number, c
   const perfil = resolverUnidad(u)
   const arma = perfil && armasDe(perfil, ctx.modo)[i]
   if (!perfil || !arma) return 'No existe.'
+  if (arma.minis === 0) return 'Ya no queda quien la lleve.'
   const perfilBlanco = resolverUnidad(blanco)
   if (tiene(arma, CAZADOR) && perfilBlanco && !esGrande(perfilBlanco)) return 'Solo contra Monstruo o Vehículo.'
   if (!('rango' in arma)) return null
@@ -105,14 +96,17 @@ export function blancosDe(u: UnidadEnMesa, ctx: Contexto): UnidadEnMesa[] {
  *  miniatura dispara con uno. */
 function mismaArma(a: Arma, b: Arma): boolean {
   const raiz = (x: Arma) => x.nombre.split(/\s[–—]\s/)[0]
-  return raiz(a) === raiz(b)
+  return a.portador === b.portador && raiz(a) === raiz(b)
 }
 
 /** Cuántas miniaturas pueden usar el arma `i`, dadas las que ya usan las demás. Al
  *  combatir, cada una usa un arma (más las adicionales); al disparar, sus pistolas o
- *  sus otras armas (24.07), salvo monstruos y vehículos. */
-export function topeDeArma(perfil: Unidad, modo: ModoAtaque, i: number, usos: number[], miniaturas: number): number {
+ *  sus otras armas (24.07), salvo monstruos y vehículos. En una unidad adjunta, cada
+ *  componente solo usa las suyas. */
+export function topeDeArma(perfil: Unidad, modo: ModoAtaque, i: number, todos: number[], enPie: number): number {
   const armas = armasDe(perfil, modo)
+  const miniaturas = armas[i].minis ?? enPie
+  const usos = todos.map((n, j) => (armas[j].portador === armas[i].portador ? n : 0))
   if (modo === 'combate') {
     if (tiene(armas[i], ADICIONAL)) return miniaturas
     const otras = usos.reduce((s, n, j) => (j === i || tiene(armas[j], ADICIONAL) ? s : s + n), 0)
@@ -174,10 +168,14 @@ export interface PerfilAtaque {
   /** Mínimo para impactar; null si impacta automáticamente. */
   impacta: number | null
   hiere: number
+  /** Desde cuánto es impacto crítico (sin modificar). */
+  criticoImpacto: number
   /** Desde cuánto es herida crítica (sin modificar). */
   critica: number
   /** Mínimo de la salvación del blanco; null si no puede salvar. */
   salva: number | null
+  /** FP con lo que lo cambia, para salvar con otro atributo si cae el grupo que recibía. */
+  fp: number
   dano: Dados
   letales: boolean
   sostenidos: number
@@ -191,6 +189,12 @@ export interface PerfilAtaque {
 }
 
 const entre = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+/** Mínimo para salvar: la mejor entre armadura (con FP) e invulnerable; null si no puede. */
+export function salvacionDe(perfil: Unidad, fp: number): number | null {
+  const n = Math.max(2, Math.min((parseInt(perfil.stats.SALV, 10) || 7) - fp, parseInt(perfil.stats.INV, 10) || 7))
+  return n > 6 ? null : n
+}
+
 const simple = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 function minimoParaHerir(f: number, r: number): number {
@@ -221,6 +225,7 @@ function bonosDe(u: UnidadEnMesa, blanco: UnidadEnMesa, perfil: Unidad, pb: Unid
     if (si.hasta && distancia(u, blanco) > si.hasta) return false
     if (si.blanco && (si.blanco === 'grande') !== esGrande(pb)) return false
     if (si.heridas && (u.heridasRestantes ?? perfil.stats.HER) > si.heridas) return false
+    if (si.lidera && !u.adjuntos?.length) return false
     const cerca = si.aislado
     return !cerca || !ctx.unidades.some(
       x => x.instanciaId !== blanco.instanciaId && x.bando === blanco.bando && enCampo(x) && distancia(x, blanco) <= cerca
@@ -287,10 +292,10 @@ export function calcular(
   const evasiva = cond.evasiva && aDistancia && fuerza > pb.stats.RES ? 1 : 0
   const hiere = Math.min(critica, entre(minimoParaHerir(fuerza, pb.stats.RES) - lanza - suma('herir') + evasiva + (cond.penaliza?.herir ? 1 : 0), 2, 6))
 
-  // Salvar: la mejor entre armadura (con FP) e invulnerable.
+  // Salvar: con los atributos del grupo que recibe el daño (05.03).
   const fpArma = arma.FP - suma('FP')
   const fp = cond.penaliza?.fp ? Math.min(0, fpArma + 1) : fpArma
-  const salva = Math.max(2, Math.min((parseInt(pb.stats.SALV, 10) || 7) - fp, parseInt(pb.stats.INV, 10) || 7))
+  const salva = salvacionDe(perfilEnTurno(blanco) ?? pb, fp)
 
   const dano = leerDados(arma.D)
   dano.mas += suma('D')
@@ -305,9 +310,11 @@ export function calcular(
     impacta,
     hiere,
     critica,
-    salva: salva > 6 ? null : salva,
+    salva,
+    fp,
     dano,
-    letales: vale('impactos letales'),
+    criticoImpacto: Math.min(6, ...bonos.map(b => b.critico ?? 6)),
+    letales: vale('impactos letales') || bonos.some(b => b.letales),
     sostenidos: Math.max(valorDe(arma, /golpes sostenidos (\d+)/i), ...bonos.map(b => b.sostenidos ?? 0)),
     devastadoras: vale('heridas devastadoras'),
     repiteImpactar: repite('impactar'),
@@ -343,7 +350,7 @@ export const tirarCantidad = (p: PerfilAtaque) =>
 
 export function tirarImpactar(n: number, p: PerfilAtaque): Tirada {
   const r = tirar(n).map(d => repetir(d, p.impacta ?? 1, p.repiteImpactar))
-  return { exitos: r.filter(d => d >= (p.impacta ?? 1)).length, criticos: r.filter(d => d === 6).length }
+  return { exitos: r.filter(d => d >= (p.impacta ?? 1)).length, criticos: r.filter(d => d >= Math.max(p.criticoImpacto, Math.min(6, p.impacta ?? 1))).length }
 }
 
 export function tirarHerir(n: number, p: PerfilAtaque): Tirada {
@@ -360,27 +367,51 @@ const sumaDano = (p: PerfilAtaque) => tirar(p.dano.n, p.dano.caras).reduce((a, b
  *  a una sola miniatura: lo que sobra se pierde. Vale también para las mortales de
  *  [HERIDAS DEVASTADORAS], que van al final y tienen el mismo límite (24.10). */
 export function danar(blanco: UnidadEnMesa, previas: number, ataques: number, p: PerfilAtaque): number {
-  const perfil = resolverUnidad(blanco)!
-  const her = perfil.stats.HER
-  const nhd = Number(perfil.habilidades.map(h => h.nombre.match(/no hay dolor (\d)\+/i)?.[1]).find(Boolean) ?? 7)
+  const { HER } = resolverUnidad(blanco)!.stats
   let perdidas = 0
   for (let k = 0; k < ataques; k++) {
-    const u = conPerdidas(blanco, her, previas + perdidas)
+    const u = conPerdidas(blanco, HER, previas + perdidas)
     if (u.miniaturas === 0) break
+    // Los atributos de la miniatura que lo recibe, que en una adjunta va cambiando.
+    const recibe = perfilEnTurno(u)!
+    const nhd = Number(recibe.habilidades.map(h => h.nombre.match(/no hay dolor (\d)\+/i)?.[1]).find(Boolean) ?? 7)
     let azar = sumaDano(p)
     // Repite si sacó menos que el promedio.
     if (p.repiteDano && azar < (p.dano.n * (p.dano.caras + 1)) / 2) azar = sumaDano(p)
-    const d = p.dano.mas + azar
+    const d = Math.max(1, p.dano.mas + azar - (recibe.restaDano ?? 0))
     const evita = nhd <= 6 ? tirar(d).filter(x => x >= nhd).length : 0
-    perdidas += Math.min(d - evita, u.heridasRestantes ?? her)
+    perdidas += Math.min(d - evita, grupoEnTurno(u, HER).restan)
   }
   return perdidas
+}
+
+/** Aplica salvaciones falladas al grupo en curso. Si cae y quedan dados, `restan` dice
+ *  cuántos (los más altos) pasan al grupo siguiente, que salva con lo suyo (05.04). */
+export function aplicarFallos(blanco: UnidadEnMesa, previas: number, dados: number, fallos: number, p: PerfilAtaque) {
+  const { HER } = resolverUnidad(blanco)!.stats
+  const grupo = (perdidas: number) => grupoEnTurno(conPerdidas(blanco, HER, previas + perdidas), HER).indice
+  const primero = grupo(0)
+  let perdidas = 0
+  for (let k = 1; k <= fallos; k++) {
+    perdidas += danar(blanco, previas + perdidas, 1, p)
+    if (previas + perdidas >= heridasTotales(blanco, HER)) break
+    if (grupo(perdidas) !== primero) return { perdidas, usados: k, restan: dados - k }
+  }
+  return { perdidas, usados: fallos, restan: 0 }
+}
+
+/** Cómo salva el grupo que recibe el daño tras perder la unidad esas heridas. */
+export function salvaTras(blanco: UnidadEnMesa, perdidas: number, p: PerfilAtaque): { nombre: string; salva: number | null } {
+  const recibe = perfilEnTurno(conPerdidas(blanco, resolverUnidad(blanco)!.stats.HER, perdidas))!
+  return { nombre: recibe.nombre, salva: salvacionDe(recibe, p.fp) }
 }
 
 export interface Dano {
   /** Dados de salvación, de menor a mayor. */
   salvaciones: number[]
   salvadas: number
+  /** Con qué salvó: más de un número si el daño pasó de un grupo a otro. */
+  con: number[]
   /** Heridas que pierde la unidad de verdad, sin contar el daño sobrante. */
   perdidas: number
 }
@@ -388,9 +419,21 @@ export interface Dano {
 /** Salvaciones y daño (05.03 y 05.04) sobre una unidad que ya perdió `previas` heridas
  *  en este ataque. Las tira quien defiende. */
 export function resolverDano(blanco: UnidadEnMesa, previas: number, heridas: number, devastadoras: number, p: PerfilAtaque): Dano {
+  const total = heridasTotales(blanco, resolverUnidad(blanco)!.stats.HER)
   const salvaciones = tirar(heridas).sort((a, b) => a - b)
-  const salvadas = salvaciones.filter(d => p.salva !== null && d >= p.salva).length
-  return { salvaciones, salvadas, perdidas: danar(blanco, previas, heridas - salvadas + devastadoras, p) }
+  const usadas = new Set<number>()
+  let salvadas = 0
+  let perdidas = 0
+  // De la más baja a la más alta, contra el grupo que recibe en ese momento.
+  for (const d of salvaciones) {
+    if (previas + perdidas >= total) break
+    const { salva } = salvaTras(blanco, previas + perdidas, p)
+    if (salva !== null) usadas.add(salva)
+    if (salva !== null && d >= salva) salvadas++
+    else perdidas += danar(blanco, previas + perdidas, 1, p)
+  }
+  perdidas += danar(blanco, previas + perdidas, devastadoras, p)
+  return { salvaciones, salvadas, perdidas, con: [...usadas] }
 }
 
 /** La unidad tras perder esa cantidad de heridas. */
