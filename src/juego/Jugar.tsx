@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Fase, Punto, UnidadEnMesa } from '../types/tablero'
 import type { EstadoUnidadFase, Partida } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
+import { enVigor } from '../partida/estratagemasIA'
 import { GUIA_FASE, MARCA_DE_ACCION, aptitud, estaHecha, estaViva, trabadaCon } from '../partida/fases'
 import type { AccionIA } from '../partida/oponente'
-import { claveIA, decidirIA, eligeCombate, nombreDirectiva, planDe, tocaIA } from '../partida/oponente'
+import { claveIA, decidirIA, eligeCombate, evasivos, nombreDirectiva, planDe, preventivos, tocaIA } from '../partida/oponente'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import { armasDe, blancosDe, esUnica, motivoNoBlanco } from '../engine/ataque'
 import { FUERA_DE_AMENAZA, distanciaEntrePuntos, movimiento } from '../engine/geometria'
@@ -169,7 +170,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     }
     const motivo = motivoNoBlanco(atacante, u, ctx)
     if (motivo) setAviso(`${nombreDe(u)}: ${motivo}`)
-    else despachar({ tipo: 'elegirBlanco', blancoId: id })
+    else despachar({ tipo: 'elegirBlanco', blancoId: id, estratagema: evasivos(partida, atacante, u) })
   }
 
   function atacar(u: UnidadEnMesa, conModo: 'disparo' | 'combate') {
@@ -235,8 +236,9 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
 
   function hechoIA(a: AccionIA, pos = a.hasta) {
     setAjustando(false)
-    const { id: instanciaId, estado, marca, quitar } = a
-    despachar({ tipo: 'resolverIA', instanciaId, pos, estado, marca, quitar })
+    const { id: instanciaId, estado, marca, quitar, estratagema } = a
+    if (a.unidad) despachar({ tipo: 'reanimarIA', unidad: a.unidad, estratagema })
+    else despachar({ tipo: 'resolverIA', instanciaId, pos, estado, marca, quitar, estratagema })
   }
 
   function opcionesDe(u: UnidadEnMesa): Opcion[] {
@@ -298,7 +300,8 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
 
   function siguienteFase() {
     elegir(null)
-    despachar({ tipo: 'siguienteFase' })
+    // Al terminar tu movimiento la IA puede reaccionar, una sola vez.
+    despachar({ tipo: !juego.evento && preventivos(partida) ? 'finMovimiento' : 'siguienteFase' })
   }
 
   // ── Textos ──────────────────────────────────────────────────────────────────
@@ -318,8 +321,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         ? `${ataque.resumenes.length > 0 ? 'Elige otro blanco para' : ataque.modo === 'disparo' ? 'Dispara' : 'Combate'} ${nombreDe(atacante)}: toca un enemigo marcado en rojo.`
         : `${nombreDe(atacante)} no tiene más blancos.`
     : actuaIA
-      ? combate && tuTurno
-        ? 'Le toca combatir a una unidad de la IA.'
+      ? tuTurno
+        ? combate
+          ? 'Le toca combatir a una unidad de la IA.'
+          : 'La IA responde con una estratagema.'
         : `Turno de la IA${directiva ? ` · Directiva: ${directiva}` : ''}.`
       : tuTurno || (combate && pendientes.length > 0)
         ? GUIA_FASE[fase][pendientes.length > 0 ? 'tuya' : 'vacia']
@@ -346,7 +351,9 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           <span>
             PV {juego.pv.propio}–{juego.pv.oponente}
           </span>
-          <span>PM {juego.pm.propio}</span>
+          <span>
+            PM {juego.pm.propio}–{juego.pm.oponente}
+          </span>
         </button>
         <span className={styles.espacio} />
         <button
@@ -462,6 +469,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             blanco={blanco}
             ctx={ctx}
             recorrido={juego.recorrido?.[atacante.instanciaId] ?? 0}
+            evasiva={enVigor(partida, 'protocolosEvasivos', blanco.instanciaId)}
             usadas={ataque.usadas}
             recordadas={juego.armasDe?.[`${atacante.instanciaId}:${ataque.modo}`]}
             onCambiarBlanco={() => despachar({ tipo: 'elegirBlanco', blancoId: null })}
@@ -497,6 +505,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
                 marca: accionIA.marca,
                 cambios: [r.blanco],
                 unicas: r.unicas,
+                estratagema: accionIA.estratagema,
               })
             }
           />

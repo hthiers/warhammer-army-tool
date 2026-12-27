@@ -19,6 +19,7 @@ import { distancia } from '../engine/geometria'
 import { heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import type { AccionIA } from '../partida/oponente'
+import { ChipEstratagema } from './ChipEstratagema'
 import { Numeros } from './PanelAtaque'
 import { ResultadoHeridas, plural, resumenHeridas } from './ResultadoHeridas'
 import styles from './PanelAtaque.module.css'
@@ -81,7 +82,7 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, o
   const [perdidas, setPerdidas] = useState(0)
   const [lineas, setLineas] = useState<string[]>([])
 
-  const perfiles = usos.flatMap((n, k) => (n > 0 ? [calcular(atacante, blanco, k, n, ctx, { cobertura, recorrido })] : []))
+  const perfiles = usos.flatMap((n, k) => (n > 0 ? [calcular(atacante, blanco, k, n, ctx, { cobertura, recorrido, repentino: accion.repentino })] : []))
   const t = tiradas?.[i]
 
   /** Aplica un arma y pasa a la siguiente que te pida dados. */
@@ -124,6 +125,7 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, o
 
       {!tiradas ? (
         <>
+          {accion.estratagema && <ChipEstratagema e={accion.estratagema} />}
           <p className={styles.pregunta}>{accion.texto}</p>
           <ul className={styles.armas}>
             {perfiles.map(p => (
@@ -141,7 +143,7 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, onNoLoVe, o
               </li>
             ))}
           </ul>
-          {ctx.modo === 'disparo' && (
+          {ctx.modo === 'disparo' && !accion.repentino && (
             <label className={styles.cobertura}>
               <input type="checkbox" checked={cobertura} onChange={e => setCobertura(e.target.checked)} />
               Tu unidad tiene cobertura (impacta con 1 más)

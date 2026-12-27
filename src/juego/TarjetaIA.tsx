@@ -3,6 +3,7 @@ import type { UnidadEnMesa } from '../types/tablero'
 import { distanciaEntrePuntos } from '../engine/geometria'
 import { resolverUnidad } from '../engine/informe'
 import type { AccionIA } from '../partida/oponente'
+import { ChipEstratagema } from './ChipEstratagema'
 import panel from './PanelAtaque.module.css'
 import styles from './TarjetaIA.module.css'
 
@@ -39,6 +40,7 @@ export function TarjetaIA({ accion, unidad, arriba, ajustando, onAjustar, onHech
   return (
     <div className={`${styles.tarjeta} ${lugar}`} role="group" aria-label="Acción de la IA">
       <span className={styles.quien}>{nombre}</span>
+      {accion.estratagema && <ChipEstratagema e={accion.estratagema} />}
       <strong className={styles.texto}>
         {accion.texto}
         {d !== null && ` · ${String(d).replace('.', ',')}"`}

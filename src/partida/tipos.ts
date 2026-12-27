@@ -97,7 +97,22 @@ export interface AtaqueEnCurso {
   usadas: number[]
   /** Un resumen por blanco ya resuelto. */
   resumenes: string[]
+  /** Unidades atacadas, para las reacciones de la IA. */
+  blancos?: string[]
 }
+
+export interface EstratagemaUsada {
+  id: string
+  nombre: string
+  pm: number
+  efecto: string
+  unidadId: string
+  /** Ronda, turno y fase en que se usó. */
+  momento: string
+}
+
+/** Algo que acaba de pasar en tu turno y a lo que la IA puede reaccionar. */
+export type EventoJuego = { tipo: 'disparo'; atacanteId: string; blancos: string[] } | { tipo: 'finMovimiento' }
 
 export interface Partida {
   id: string
@@ -139,6 +154,11 @@ export interface Partida {
     unicas?: string[]
     /** Pulgadas que movió cada unidad en el turno. */
     recorrido?: Record<string, number>
+    /** Las que usó la IA en la batalla. */
+    estratagemas?: EstratagemaUsada[]
+    /** Unidades que ya reanimaron en esta fase. */
+    reanimadas?: string[]
+    evento?: EventoJuego | null
   }
 
   /** Turno enemigo en curso: el plan y en qué acción va, para retomarlo si la app se

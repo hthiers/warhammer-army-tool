@@ -7,6 +7,7 @@ import type {
   AtaqueEnCurso,
   EjercitoPartida,
   EstadoUnidadFase,
+  EstratagemaUsada,
   MisionPartida,
   Partida,
   PasoPreparar,
@@ -36,7 +37,8 @@ export type AccionPartida =
       quitar?: MarcaEstado
     }
   | { tipo: 'iniciarAtaque'; atacanteId: string; modo: AtaqueEnCurso['modo'] }
-  | { tipo: 'elegirBlanco'; blancoId: string | null }
+  /** `estratagema`: la que usa la IA al verse elegida como blanco. */
+  | { tipo: 'elegirBlanco'; blancoId: string | null; estratagema?: EstratagemaUsada }
   | {
       tipo: 'resolverAtaque'
       blanco: UnidadEnMesa
@@ -65,7 +67,11 @@ export type AccionPartida =
       /** Unidades que cambiaron por heridas. */
       cambios?: UnidadEnMesa[]
       unicas?: string[]
+      estratagema?: EstratagemaUsada
     }
+  | { tipo: 'reanimarIA'; unidad: UnidadEnMesa; estratagema?: EstratagemaUsada }
+  /** Terminaste de mover y la IA puede reaccionar antes de cambiar de fase. */
+  | { tipo: 'finMovimiento' }
   | { tipo: 'anotar'; resumen: string; lado: Lado }
   | { tipo: 'terminar' }
 
@@ -143,7 +149,7 @@ function pmBasicos(pm: Record<Lado, number>): Record<Lado, number> {
 function avanzarFase(p: Partida): Partida {
   const i = FASES.indexOf(p.juego.fase)
   if (i < FASES.length - 1) {
-    return { ...p, juego: { ...p.juego, fase: FASES[i + 1], estadoFase: {}, ataque: null } }
+    return { ...p, juego: { ...p.juego, fase: FASES[i + 1], estadoFase: {}, ataque: null, reanimadas: [], evento: null } }
   }
   const turnoDe: Lado = p.juego.turnoDe === 'propio' ? 'oponente' : 'propio'
   const ronda = turnoDe === primerTurno(p) ? p.juego.ronda + 1 : p.juego.ronda
@@ -157,6 +163,8 @@ function avanzarFase(p: Partida): Partida {
       pm: pmBasicos(p.juego.pm),
       estadoFase: {},
       ataque: null,
+      reanimadas: [],
+      evento: null,
       recorrido: {},
     },
     mesa: {
@@ -188,9 +196,13 @@ function recorridoCon(p: Partida, id: string, pos: Punto): number {
 function cerrarAtaque(p: Partida): Partida {
   const ataque = p.juego.ataque
   if (!ataque) return p
-  const sin: Partida = { ...p, juego: { ...p.juego, ataque: null } }
-  if (ataque.resumenes.length === 0) return sin
   const disparo = ataque.modo === 'disparo'
+  const evento =
+    disparo && ataque.resumenes.length > 0
+      ? { tipo: 'disparo' as const, atacanteId: ataque.atacanteId, blancos: ataque.blancos ?? [] }
+      : null
+  const sin: Partida = { ...p, juego: { ...p.juego, ataque: null, evento } }
+  if (ataque.resumenes.length === 0) return sin
   const resumen = `${disparo ? 'Disparó' : 'Combatió'} · ${ataque.resumenes.join(' · ')}`
   return aplicar(sin, {
     tipo: 'marcarEnFase',
@@ -198,6 +210,12 @@ function cerrarAtaque(p: Partida): Partida {
     estado: { accion: disparo ? 'disparo' : 'combatio', resumen },
     marca: disparo ? 'ha_disparado' : undefined,
   })
+}
+
+function gastar(p: Partida, e?: EstratagemaUsada): Partida {
+  if (!e) return p
+  const pm = { ...p.juego.pm, oponente: Math.max(0, p.juego.pm.oponente - e.pm) }
+  return { ...p, juego: { ...p.juego, pm, estratagemas: [...(p.juego.estratagemas ?? []), e] } }
 }
 
 /** Aplica una acción a la partida, sin historial. */
@@ -262,11 +280,12 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
         juego: {
           ...p.juego,
           ataque: { atacanteId: a.atacanteId, modo: a.modo, blancoId: null, usadas: [], resumenes: [] },
+          evento: null,
         },
       }
     case 'elegirBlanco':
       return p.juego.ataque
-        ? { ...p, juego: { ...p.juego, ataque: { ...p.juego.ataque, blancoId: a.blancoId } } }
+        ? gastar({ ...p, juego: { ...p.juego, ataque: { ...p.juego.ataque, blancoId: a.blancoId } } }, a.estratagema)
         : p
     case 'resolverAtaque': {
       const ataque = p.juego.ataque
@@ -284,7 +303,11 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
           ...p.juego,
           armasDe: { ...p.juego.armasDe, [clave]: a.usos },
           unicas: [...(p.juego.unicas ?? []), ...a.unicas],
-          ataque: { ...ataque, blancoId: null, usadas: a.usos, resumenes: [...ataque.resumenes, a.resumen] },
+          ataque: {
+            ...ataque,
+            blancoId: null, usadas: a.usos, resumenes: [...ataque.resumenes, a.resumen],
+            blancos: [...(ataque.blancos ?? []), a.blanco.instanciaId],
+          },
         },
       }
       return a.seguir ? siguiente : cerrarAtaque(siguiente)
@@ -326,11 +349,23 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
         ? aplicar(conCambios, { tipo: 'moverUnidad', instanciaId: a.instanciaId, pos: a.pos, estado: a.estado })
         : conCambios
       const { instanciaId, estado, marca, quitar } = a
-      const lista = aplicar(movida, { tipo: 'marcarEnFase', instanciaId, estado, marca, quitar })
-      return a.unicas?.length
-        ? { ...lista, juego: { ...lista.juego, unicas: [...(lista.juego.unicas ?? []), ...a.unicas] } }
-        : lista
+      const marcada = gastar(aplicar(movida, { tipo: 'marcarEnFase', instanciaId, estado, marca, quitar }), a.estratagema)
+      const lista: Partida = {
+        ...marcada,
+        juego: { ...marcada.juego, evento: null, unicas: [...(marcada.juego.unicas ?? []), ...(a.unicas ?? [])] },
+      }
+      // Era su reacción al final de tu movimiento: la fase ya había terminado.
+      return p.juego.evento?.tipo === 'finMovimiento' ? avanzarFase(lista) : lista
     }
+    case 'reanimarIA': {
+      const lista = gastar(aplicar(p, { tipo: 'actualizarUnidad', unidad: a.unidad }), a.estratagema)
+      return {
+        ...lista,
+        juego: { ...lista.juego, reanimadas: [...(lista.juego.reanimadas ?? []), a.unidad.instanciaId] },
+      }
+    }
+    case 'finMovimiento':
+      return { ...p, juego: { ...p.juego, evento: { tipo: 'finMovimiento' } } }
     case 'anotar':
       return { ...p, bitacora: [...p.bitacora, { ronda: p.juego.ronda, lado: a.lado, resumen: a.resumen }] }
     case 'terminar':

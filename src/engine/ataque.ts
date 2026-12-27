@@ -185,6 +185,10 @@ export interface Condiciones {
   cobertura: boolean
   /** Pulgadas que movió este turno: [PESADA] pide 3" o menos. */
   recorrido: number
+  /** Disparos repentinos (15.09): solo impacta con 6 sin modificar. */
+  repentino?: boolean
+  /** -1 a herir si la Fuerza supera la Resistencia (Protocolos Evasivos). */
+  evasiva?: boolean
 }
 
 export function calcular(
@@ -226,6 +230,7 @@ export function calcular(
     }
     impacta = entre(m, 2, 6)
   }
+  if (cond.repentino) impacta = 6
 
   // Herir.
   let critica = 6
@@ -233,7 +238,8 @@ export function calcular(
     if (pb.palabrasClave.some(k => simple(k) === simple(clave))) critica = Math.min(critica, Number(n))
   }
   const lanza = tiene(arma, /\blanza\b/i) && u.marcas.includes('ha_cargado') ? 1 : 0
-  const hiere = Math.min(critica, entre(minimoParaHerir(arma.F, pb.stats.RES) - lanza, 2, 6))
+  const evasiva = cond.evasiva && aDistancia && arma.F > pb.stats.RES ? 1 : 0
+  const hiere = Math.min(critica, entre(minimoParaHerir(arma.F, pb.stats.RES) - lanza + evasiva, 2, 6))
 
   // Salvar: la mejor entre armadura (con FP) e invulnerable.
   const salva = Math.max(2, Math.min((parseInt(pb.stats.SALV, 10) || 7) - arma.FP, parseInt(pb.stats.INV, 10) || 7))

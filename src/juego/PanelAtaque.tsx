@@ -42,6 +42,8 @@ interface Props {
   blanco: UnidadEnMesa
   ctx: Contexto
   recorrido: number
+  /** La IA usó Protocolos Evasivos: -1 a herir con armas más fuertes que su Resistencia. */
+  evasiva?: boolean
   /** Miniaturas que ya atacaron con cada arma, a otros blancos. */
   usadas: number[]
   /** Lo que usó la última vez, para no volver a elegirlo. */
@@ -70,7 +72,7 @@ interface Acumulado {
 
 const NADA: Acumulado = { lineas: [], perdidas: 0, riesgo: 0 }
 
-export function PanelAtaque({ atacante, blanco, ctx, recorrido, usadas, recordadas, onCambiarBlanco, onCerrar }: Props) {
+export function PanelAtaque({ atacante, blanco, ctx, recorrido, evasiva, usadas, recordadas, onCambiarBlanco, onCerrar }: Props) {
   const perfil = resolverUnidad(atacante)!
   const perfilBlanco = resolverUnidad(blanco)!
   const armas = armasDe(perfil, ctx.modo)
@@ -94,7 +96,7 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, usadas, recordad
   const [acum, setAcum] = useState<Acumulado>(NADA)
   const [final, setFinal] = useState(false)
 
-  const perfiles = usos.flatMap((n, i) => (n > 0 ? [calcular(atacante, blanco, i, n, ctx, { cobertura, recorrido })] : []))
+  const perfiles = usos.flatMap((n, i) => (n > 0 ? [calcular(atacante, blanco, i, n, ctx, { cobertura, recorrido, evasiva })] : []))
   const total = heridasTotales(blanco, her)
 
   // ── Secuencia ───────────────────────────────────────────────────────────────
@@ -253,6 +255,11 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, usadas, recordad
       ) : (
         <>
           <p className={styles.pregunta}>¿Cuántas miniaturas atacan con cada arma?</p>
+          {evasiva && (
+            <p className={styles.estratagema}>
+              La IA usó Protocolos Evasivos (1 PM): tienes −1 a herir con las armas más fuertes que su Resistencia. Ya está sumado.
+            </p>
+          )}
           <ul className={styles.armas}>
             {armas.map((arma, i) => {
               if (motivos[i]) {
@@ -262,7 +269,7 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, usadas, recordad
                   </li>
                 )
               }
-              const p = calcular(atacante, blanco, i, Math.max(1, usos[i]), ctx, { cobertura, recorrido })
+              const p = calcular(atacante, blanco, i, Math.max(1, usos[i]), ctx, { cobertura, recorrido, evasiva })
               const cambiar = (n: number) => setUsos(v => v.map((x, j) => (j === i ? x + n : x)))
               return (
                 <li key={i} className={styles.arma}>

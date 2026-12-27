@@ -476,9 +476,14 @@ responden aquí, probando sobre la pantalla real.
   acción a la vez según la mesa, sin red. Tarjeta y flecha de P3 («Hecho», «No cabe»,
   «¿Por qué?»). La IA tira sus ataques; el jugador, sus salvaciones.
 - Combate alternado (12.04) en los dos turnos: la IA también devuelve golpes en el tuyo.
-- La IA usa el equipo de serie de cada ficha y solo carga con unidades de asalto. No usa
-  estratagemas ni reanima, y sus PV se suman a mano.
-- Falta: Consultar, y estratagemas y reanimación de la IA.
+- La IA usa el equipo de serie de cada ficha y solo carga con unidades de asalto. Sus PV
+  se suman a mano.
+- Reanimación y ocho estratagemas de la IA (`src/partida/estratagemasIA.ts`), con sus PM y
+  los límites de 15.01. En el turno del jugador reacciona después de un disparo, al
+  terminar el movimiento y en combate. El texto de los Protocolos de reanimación no está
+  en los PDF de `docs/`: se tomó de Wahapedia (11.ª edición).
+- Falta: Consultar, y las demás estratagemas. El Orbe de resurrección necesita unidades
+  adjuntas, que la mesa todavía no modela.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
   desesperada, agruparse y consolidar.
 

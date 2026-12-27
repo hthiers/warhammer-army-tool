@@ -3,7 +3,7 @@ import type { Fase, Lado, MarcaEstado, ObjetivoMesa, Pulgadas, Punto, Terreno, U
 import { DIRECTIVAS_MOVIMIENTO, PRIORIDADES_BLANCO } from '../data/ia/necrones'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import type { Contexto, ModoAtaque } from '../engine/ataque'
-import { blancosDe, enCampo, trabadaCon } from '../engine/ataque'
+import { armasDe, blancosDe, calcular, enCampo, motivoNoArma, trabadaCon, usosPorDefecto } from '../engine/ataque'
 import {
   FUERA_DE_AMENAZA,
   RANGO_OBJETIVO,
@@ -16,11 +16,19 @@ import {
   movimiento,
   puntoEnPoligono,
 } from '../engine/geometria'
-import { heridasTotales } from '../engine/heridas'
+import { heridasTotales, reanimar } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
+import {
+  enObjetivoSuyo,
+  objetivosAlAlcance,
+  puedeReanimar,
+  puedeUsar,
+  tieneClave,
+  tirarReanimacion,
+} from './estratagemasIA'
 import { aMitadDeEfectivos, aptitud, estaHecha } from './fases'
 import { rolDeUnidad } from './sugerencia'
-import type { EstadoUnidadFase, Partida } from './tipos'
+import type { EstadoUnidadFase, EstratagemaUsada, Partida } from './tipos'
 import { zonaDe } from './zonas'
 
 // ─── Oponente local ──────────────────────────────────────────────────────────
@@ -34,7 +42,7 @@ import { zonaDe } from './zonas'
 
 export interface AccionIA {
   id: string
-  tipo: 'liderazgo' | 'mover' | 'quieta' | 'cargar' | 'atacar'
+  tipo: 'liderazgo' | 'mover' | 'quieta' | 'cargar' | 'atacar' | 'reanimar'
   texto: string
   porque: string
   /** Destino, si mueve. */
@@ -47,6 +55,12 @@ export interface AccionIA {
   estado: EstadoUnidadFase
   marca?: MarcaEstado
   quitar?: MarcaEstado
+  /** La que gasta con esta acción. */
+  estratagema?: EstratagemaUsada
+  /** Dispara con disparos repentinos (15.09). */
+  repentino?: boolean
+  /** Cómo queda tras reanimar. */
+  unidad?: UnidadEnMesa
 }
 
 export interface PlanIA {
@@ -74,7 +88,7 @@ const ocDe = (u: UnidadEnMesa) => (resolverUnidad(u)?.stats.OC ?? 0) * u.miniatu
 /** Cambia cada vez que alguien actúa: indica que hay que decidir de nuevo. */
 export function claveIA(p: Partida): string {
   const { ronda, turnoDe, fase, estadoFase } = p.juego
-  return [ronda, turnoDe, fase, Object.values(estadoFase).filter(estaHecha).length].join('-')
+  return [ronda, turnoDe, fase, Object.values(estadoFase).filter(estaHecha).length, p.juego.reanimadas?.length ?? 0, p.juego.evento?.tipo ?? ''].join('-')
 }
 
 // ─── Orden de combate (12.04) ────────────────────────────────────────────────
@@ -102,8 +116,156 @@ export function eligeCombate(p: Partida): Lado | null {
 /** ¿Le toca actuar a la IA? */
 export function tocaIA(p: Partida): boolean {
   if (p.juego.ataque) return false
-  if (p.juego.fase === 'combate') return eligeCombate(p) === 'oponente'
-  return p.juego.turnoDe === 'oponente'
+  if (p.juego.fase === 'combate') {
+    const elige = eligeCombate(p)
+    return elige === 'oponente' || !!contraofensiva(p) || (elige === null && !!servidumbre(p))
+  }
+  return p.juego.turnoDe === 'oponente' || !!reaccionDeDisparo(p) || !!drenaje(p)
+}
+
+// ─── Estratagemas ────────────────────────────────────────────────────────────
+//
+// Cada función dice, sin tirar dados, si la IA la usaría ahora y sobre quién.
+
+interface Uso {
+  u: UnidadEnMesa
+  estratagema: EstratagemaUsada
+}
+
+function primerUso(p: Partida, id: Parameters<typeof puedeUsar>[1], lista: UnidadEnMesa[]): Uso | null {
+  for (const u of lista) {
+    const estratagema = puedeUsar(p, id, u)
+    if (estratagema) return { u, estratagema }
+  }
+  return null
+}
+
+/** Te queda otra unidad que cargó: se adelanta con una suya. Sin eso ya le toca igual. */
+function contraofensiva(p: Partida): Uso | null {
+  if (p.juego.turnoDe !== 'propio' || p.juego.fase !== 'combate') return null
+  const ultimoId = Object.keys(p.juego.estadoFase).pop()
+  if (p.mesa.unidades.find(u => u.instanciaId === ultimoId)?.bando !== 'propio') return null
+  const aptas = p.mesa.unidades.filter(u => puedeCombatir(u, p))
+  if (!aptas.some(u => u.bando === 'propio' && u.marcas.includes('ha_cargado'))) return null
+  const suyas = aptas
+    .filter(u => u.bando === 'oponente' && ['asalto', 'linea', 'mando'].includes(rolDe(u)))
+    .sort((a, b) => ORDEN.indexOf(rolDe(a)) - ORDEN.indexOf(rolDe(b)))
+  return primerUso(p, 'contraofensiva', suyas)
+}
+
+const masDanada = (p: Partida) =>
+  p.mesa.unidades
+    .filter(u => puedeReanimar(u) && !p.juego.reanimadas?.includes(u.instanciaId))
+    .sort((a, b) => a.miniaturas / (a.miniaturasIniciales ?? a.miniaturas) - b.miniaturas / (b.miniaturasIniciales ?? b.miniaturas))
+
+/** Servidumbre Eterna: reanima al final de su fase de combate. */
+function servidumbre(p: Partida): Uso | null {
+  if (p.juego.turnoDe !== 'oponente' || p.juego.fase !== 'combate') return null
+  return primerUso(p, 'servidumbreEterna', masDanada(p).filter(u => !tieneClave(u, 'Monstruo') && enObjetivoSuyo(p, u)))
+}
+
+/** Drenaje de Potencialidades: reanima en tu fase de mando. */
+function drenaje(p: Partida): Uso | null {
+  if (p.juego.turnoDe !== 'propio' || p.juego.fase !== 'mando') return null
+  return primerUso(p, 'drenajePotencialidades', masDanada(p).filter(u => objetivosAlAlcance(p, u).length > 0))
+}
+
+/** Con disparos repentinos solo se llega a 24". */
+function blancosRepentinos(p: Partida, u: UnidadEnMesa): UnidadEnMesa[] {
+  return blancosDe(u, contextoDe(p)).filter(b => distancia(u, b) <= 24)
+}
+
+const contextoDe = (p: Partida): Contexto => ({
+  modo: 'disparo',
+  unidades: p.mesa.unidades,
+  terreno: terrenoDePiezas(p.mesa.piezas),
+  unicas: p.juego.unicas ?? [],
+})
+
+function dadosDeDisparo(p: Partida, u: UnidadEnMesa, b: UnidadEnMesa): number {
+  const ctx = contextoDe(p)
+  const perfil = resolverUnidad(u)!
+  const puede = armasDe(perfil, 'disparo').map((_, i) => motivoNoArma(u, b, i, ctx) === null)
+  return usosPorDefecto(perfil, 'disparo', puede, u.miniaturas).reduce(
+    (s, n, i) => s + (n > 0 ? calcular(u, b, i, n, ctx, { cobertura: false, recorrido: 0 }).fijos : 0),
+    0
+  )
+}
+
+/** Dispara en tu turno: Nanosaturación contra quien le disparó, o Disparos preventivos al
+ *  terminar tu movimiento. */
+function reaccionDeDisparo(p: Partida): (Uso & { blanco: UnidadEnMesa }) | null {
+  const e = p.juego.evento
+  if (!e || p.juego.turnoDe !== 'propio') return null
+  const suyas = p.mesa.unidades.filter(u => u.bando === 'oponente' && enCampo(u))
+  if (e.tipo === 'disparo') {
+    for (const u of suyas.filter(x => e.blancos.includes(x.instanciaId) && tieneClave(x, 'Guerreros Necrones'))) {
+      const blanco = blancosRepentinos(p, u).find(b => b.instanciaId === e.atacanteId)
+      const estratagema = blanco && puedeUsar(p, 'nanosaturacion', u)
+      if (blanco && estratagema) return { u, blanco, estratagema }
+    }
+    return null
+  }
+  return preventivos(p)
+}
+
+/** Solo impacta con 6: espera a tener 10 dados o más, y otro PM para lo que venga. */
+export function preventivos(p: Partida): (Uso & { blanco: UnidadEnMesa }) | null {
+  if (p.juego.turnoDe !== 'propio' || p.juego.fase !== 'movimiento' || p.juego.pm.oponente < 2) return null
+  const opciones = p.mesa.unidades
+    .filter(u => u.bando === 'oponente' && enCampo(u) && trabadaCon(u, p.mesa.unidades).length === 0)
+    .flatMap(u => blancosRepentinos(p, u).map(blanco => ({ u, blanco, dados: dadosDeDisparo(p, u, blanco) })))
+    .filter(o => o.dados >= 10)
+    .sort((a, b) => b.dados - a.dados)
+  for (const { u, blanco } of opciones) {
+    const estratagema = puedeUsar(p, 'disparos-preventivos', u)
+    if (estratagema) return { u, blanco, estratagema }
+  }
+  return null
+}
+
+/** Protocolos Evasivos, si le apuntas a una MONTADA con algo más fuerte que su Resistencia. */
+export function evasivos(p: Partida, atacante: UnidadEnMesa, blanco: UnidadEnMesa): EstratagemaUsada | undefined {
+  if (p.juego.fase !== 'disparo' || !tieneClave(blanco, 'Montada')) return undefined
+  const perfil = resolverUnidad(atacante)
+  const res = resolverUnidad(blanco)?.stats.RES ?? 0
+  if (!perfil?.distancia.some((a, i) => a.F > res && motivoNoArma(atacante, blanco, i, contextoDe(p)) === null)) return undefined
+  return puedeUsar(p, 'protocolosEvasivos', blanco) ?? undefined
+}
+
+function accionReanimar(p: Partida, u: UnidadEnMesa, estratagema?: EstratagemaUsada): AccionIA {
+  const extra = estratagema?.id === 'drenajePotencialidades' && tieneClave(u, 'Criptecnólogo') ? 1 : 0
+  const { total, detalle } = tirarReanimacion(p, u, extra)
+  const her = resolverUnidad(u)!.stats.HER
+  const unidad = reanimar(u, her, total)
+  const vuelven = unidad.miniaturas - u.miniaturas
+  const recupera = heridasTotales(unidad, her) - heridasTotales(u, her)
+  const heridas = `Reanima ${recupera} ${recupera === 1 ? 'herida' : 'heridas'}`
+  return {
+    id: u.instanciaId,
+    tipo: 'reanimar',
+    texto: vuelven > 0 ? `${heridas}: devuelve ${vuelven} ${vuelven === 1 ? 'miniatura' : 'miniaturas'} a la mesa` : heridas,
+    porque:
+      `Protocolos de reanimación: sacó ${detalle}. Primero cura a la miniatura herida y después devuelve eliminadas, ` +
+      `sin pasar de ${u.miniaturasIniciales ?? u.miniaturas}. Las que vuelven van en coherencia con su unidad.`,
+    estado: { accion: 'paso' },
+    unidad,
+    estratagema,
+  }
+}
+
+function accionRepentina(r: Uso & { blanco: UnidadEnMesa }): AccionIA {
+  return {
+    id: r.u.instanciaId,
+    tipo: 'atacar',
+    modo: 'disparo',
+    repentino: true,
+    blancoId: r.blanco.instanciaId,
+    texto: `Dispara a ${nombre(r.blanco)}, impactando solo con 6`,
+    porque: `${r.estratagema.nombre}: ${r.estratagema.efecto}`,
+    estado: { accion: 'disparo' },
+    estratagema: r.estratagema,
+  }
 }
 
 // ─── Movimiento ──────────────────────────────────────────────────────────────
@@ -439,9 +601,16 @@ function cargar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
   // Solo declara contra alguien a quien podría llegar con la mejor tirada.
   const e = cerca.find(x => destinoCarga(u, x, 12, m))
   if (!e) return null
-  const total = d6() + d6()
-  const hasta = destinoCarga(u, e, total, m)
-  const porque = `Es una unidad de ASALTO y ${nombre(e)} está a ${coma(distancia(u, e))}". Tiró 2D6 y sacó ${total}.`
+  let total = d6() + d6()
+  let hasta = destinoCarga(u, e, total, m)
+  let porque = `Es una unidad de ASALTO y ${nombre(e)} está a ${coma(distancia(u, e))}". Tiró 2D6 y sacó ${total}.`
+  // Repite si falló y con un 9 o menos llegaría.
+  const estratagema = !hasta && destinoCarga(u, e, 9, m) ? puedeUsar(m.p, 'repeticion-mando', u) ?? undefined : undefined
+  if (estratagema) {
+    total = d6() + d6()
+    hasta = destinoCarga(u, e, total, m)
+    porque += ` Repitió la tirada con Repetición de mando y sacó ${total}.`
+  }
   return hasta
     ? {
         id: u.instanciaId,
@@ -453,6 +622,7 @@ function cargar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
         blancoId: e.instanciaId,
         estado: { accion: 'cargo', d6: total, resumen: `Cargó (sacó ${total})` },
         marca: 'ha_cargado',
+        estratagema,
       }
     : {
         id: u.instanciaId,
@@ -461,6 +631,7 @@ function cargar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
         porque: `${porque} No se mueve.`,
         blancoId: e.instanciaId,
         estado: { accion: 'paso', resumen: `Falló la carga (sacó ${total})` },
+        estratagema,
       }
 }
 
@@ -492,10 +663,37 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
     .sort((a, b) => ORDEN.indexOf(rolDe(a)) - ORDEN.indexOf(rolDe(b)))
   const aptas = pendientes.filter(u => aptitud(u, fase as Fase, ctx).apta)
 
+  // En tu turno solo reacciona, salvo en combate, donde además se alternan.
+  if (turnoDe === 'propio' && fase !== 'combate') {
+    const r = reaccionDeDisparo(p)
+    const d = drenaje(p)
+    if (r && visto(r.u)(r.blanco)) plan.accion = accionRepentina(r)
+    else if (d) plan.accion = accionReanimar(p, d.u, d.estratagema)
+    return plan
+  }
+
   switch (fase) {
     case 'mando': {
       const u = aptas[0]
-      if (!u) break
+      if (!u) {
+        // Al final de su fase de mando.
+        const r = masDanada(p)[0]
+        if (r) plan.accion = accionReanimar(p, r)
+        break
+      }
+      // Acobardada no controlaría el objetivo donde está: ahí no se arriesga.
+      const valor = objetivosAlAlcance(p, u).length > 0 ? puedeUsar(p, 'valor-insensato', u) : null
+      if (valor) {
+        plan.accion = {
+          id: u.instanciaId,
+          tipo: 'liderazgo',
+          texto: 'Supera el acobardamiento sin tirar',
+          porque: `Está en un objetivo y acobardada no lo controlaría. ${valor.nombre}: ${valor.efecto} Solo una vez por batalla.`,
+          estado: { accion: 'paso', resumen: 'Superó el acobardamiento' },
+          estratagema: valor,
+        }
+        break
+      }
       const lid = parseInt(resolverUnidad(u)!.stats.LID, 10)
       const total = d6() + d6()
       const pasa = total >= lid
@@ -532,8 +730,13 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
     case 'combate': {
       // Primero las que cargaron este turno; después, la que más aguanta.
       const cargo = (u: UnidadEnMesa) => (turnoDe === 'oponente' && u.marcas.includes('ha_cargado') ? 0 : 1)
-      const u = pendientes.filter(x => puedeCombatir(x, p)).sort((a, b) => cargo(a) - cargo(b))[0]
-      if (!u) break
+      const contra = contraofensiva(p)
+      const u = contra?.u ?? pendientes.filter(x => puedeCombatir(x, p)).sort((a, b) => cargo(a) - cargo(b))[0]
+      if (!u) {
+        const s = servidumbre(p)
+        if (s) plan.accion = accionReanimar(p, s.u, s.estratagema)
+        break
+      }
       const blanco = elegirBlanco(u, trabadaCon(u, unidades), 4, m)
       plan.accion = {
         id: u.instanciaId,
@@ -541,7 +744,10 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
         modo: 'combate',
         blancoId: blanco.instanciaId,
         texto: `Combate contra ${nombre(blanco)}`,
-        porque: `Está trabada${cargo(u) === 0 ? ' y cargó, así que combate primero' : ''}. Entre quienes la traban, ataca a la más debilitada.`,
+        estratagema: contra?.estratagema,
+        porque: contra
+          ? 'Te queda otra unidad que cargó, así que se adelanta con Contraofensiva antes de recibir más golpes.'
+          : `Está trabada${cargo(u) === 0 ? ' y cargó, así que combate primero' : ''}. Entre quienes la traban, ataca a la más debilitada.`,
         estado: { accion: 'combatio' },
       }
       break

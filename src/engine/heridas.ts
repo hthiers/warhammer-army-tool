@@ -62,3 +62,13 @@ export function aplicarDano(u: UnidadEnMesa, her: number, dano: number): EstadoH
     ? { miniaturas: 0, heridasRestantes: 0 }
     : { miniaturas, heridasRestantes: heridas }
 }
+
+/**
+ * Reanima `n` heridas: primero cura a la miniatura herida, después devuelve una eliminada
+ * con 1 herida y la sigue curando, y así. Nunca supera los efectivos iniciales.
+ */
+export function reanimar(u: UnidadEnMesa, her: number, n: number): UnidadEnMesa {
+  const total = Math.min(heridasMaximas(u, her), heridasTotales(u, her) + n)
+  const miniaturas = Math.ceil(total / her)
+  return { ...u, miniaturas, heridasRestantes: total - (miniaturas - 1) * her }
+}
