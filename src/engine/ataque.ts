@@ -1,6 +1,6 @@
 import type { Arma, Bono, Permisos, Unidad } from '../types'
 import type { Terreno, UnidadEnMesa } from '../types/tablero'
-import { ZONA_AMENAZA, alcanceArma, distancia, enCobertura, lineaDeVision } from './geometria'
+import { ZONA_AMENAZA, alcanceArma, distancia, enCobertura, lineaDeVision, enAreaDensa, tapadaAMedias } from './geometria'
 import { perfilEnTurno, resolverUnidad } from './adjuntas'
 import { aplicarDano, grupoEnTurno, heridasTotales } from './heridas'
 
@@ -42,6 +42,29 @@ export interface Contexto {
   /** Armas [DISPARO ÚNICO] ya gastadas, como `instanciaId:índice`. */
   unicas: string[]
   permisos?: (u: UnidadEnMesa) => Permisos
+  /** instanciaId de las que dispararon en este turno o en el anterior: no están ocultas. */
+  reveladas?: string[]
+}
+
+// ── Quién ve a quién ──────────────────────────────────────────────────────────
+
+/** Alcance de detección de una unidad oculta. */
+const DETECCION = 15
+
+type Vista = Pick<Contexto, 'terreno' | 'reveladas'>
+
+/** Infantería, bestias o enjambre: aprovechan estar dentro del terreno. */
+export const seRefugia = (p: Unidad | undefined) => p?.palabrasClave.some(k => /^(infantería|bestias?|enjambres?)$/i.test(k)) ?? false
+
+/** Oculta (13.09): en un área con terreno denso y sin haber disparado en este turno ni en el anterior. */
+export function estaOculta(u: UnidadEnMesa, { terreno, reveladas }: Vista): boolean {
+  return seRefugia(resolverUnidad(u)) && !reveladas?.includes(u.instanciaId) && enAreaDensa(u, terreno)
+}
+
+const laDetecta = (u: UnidadEnMesa, blanco: UnidadEnMesa, v: Vista) => distancia(u, blanco) <= DETECCION || !estaOculta(blanco, v)
+
+export function laVe(u: UnidadEnMesa, blanco: UnidadEnMesa, v: Vista): boolean {
+  return lineaDeVision(u, blanco, v.terreno) && laDetecta(u, blanco, v)
 }
 
 // ── Qué se puede elegir ──────────────────────────────────────────────────────
@@ -60,6 +83,7 @@ export function motivoNoBlanco(u: UnidadEnMesa, blanco: UnidadEnMesa, ctx: Conte
     if (!esGrande(perfilBlanco) && trabadaCon(blanco, ctx.unidades).length > 0) return 'Ese blanco está trabado con otra unidad tuya.'
   }
   if (!lineaDeVision(u, blanco, ctx.terreno)) return 'No la ve: el terreno tapa la vista.'
+  if (!laDetecta(u, blanco, ctx)) return `Está oculta en terreno denso: solo se ve a ${DETECCION}" o menos.`
   const motivos = perfil.distancia.map((_, i) => motivoNoArma(u, blanco, i, ctx))
   return motivos.includes(null) ? null : motivos[0] ?? 'No tiene armas a distancia.'
 }
@@ -135,13 +159,13 @@ export function usosPorDefecto(perfil: Unidad, modo: ModoAtaque, disponibles: bo
 }
 
 /** Si el blanco tiene cobertura (13.08), hasta donde se puede saber con una ficha por
- *  unidad: infantería en terreno, o Sigilo. Lo de «no completamente visible» lo ve el
- *  jugador en la mesa y lo corrige. */
-export function coberturaProbable(blanco: UnidadEnMesa, terreno: Terreno[]): boolean {
+ *  unidad: infantería en terreno, Sigilo, o el terreno le tapa media ficha. El jugador lo
+ *  ve en la mesa y lo corrige. */
+export function coberturaProbable(atacante: UnidadEnMesa, blanco: UnidadEnMesa, terreno: Terreno[]): boolean {
   const p = resolverUnidad(blanco)
   if (!p) return false
   if (p.habilidades.some(h => /^sigilo/i.test(h.nombre))) return true
-  return p.palabrasClave.some(k => /^(infantería|bestias?|enjambres?)$/i.test(k)) && enCobertura(blanco, terreno)
+  return (seRefugia(p) && enCobertura(blanco, terreno)) || tapadaAMedias(atacante, blanco, terreno)
 }
 
 // ── Cálculo ──────────────────────────────────────────────────────────────────

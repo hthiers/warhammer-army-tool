@@ -90,9 +90,8 @@ function gradosARadianes(grados: number): number {
   return (grados * Math.PI) / 180
 }
 
-/** Polígono de la pieza sobre la mesa: refleja, rota y traslada al ancla. */
-export function poligonoDePieza(pieza: PiezaTerreno): Punto[] {
-  const { vertices } = FOOTPRINTS[pieza.footprint]
+/** Lleva puntos locales de la pieza a la mesa: refleja, rota y traslada al ancla. */
+function aLaMesa(pieza: PiezaTerreno, vertices: Punto[]): Punto[] {
   const rad = gradosARadianes(pieza.rotacion)
   const cos = Math.cos(rad)
   const sen = Math.sin(rad)
@@ -104,6 +103,19 @@ export function poligonoDePieza(pieza: PiezaTerreno): Punto[] {
       y: redondear(pieza.ancla.y + x * sen + v.y * cos),
     }
   })
+}
+
+/** Polígono de la pieza sobre la mesa. */
+export function poligonoDePieza(pieza: PiezaTerreno): Punto[] {
+  return aLaMesa(pieza, FOOTPRINTS[pieza.footprint].vertices)
+}
+
+function densosDePieza(pieza: PiezaTerreno): Punto[][] {
+  if (pieza.densidad !== 'denso') return []
+  if (!pieza.densos) return [poligonoDePieza(pieza)]
+  return pieza.densos.map(([x, y, ancho, alto]) =>
+    aLaMesa(pieza, rectangulo(ancho, alto).map(v => ({ x: v.x + x, y: v.y + y })))
+  )
 }
 
 function redondear(n: number): number {
@@ -126,14 +138,16 @@ export function piezaEspejo(pieza: PiezaTerreno, id: string, areaId: string): Pi
 }
 
 /**
- * Traduce las piezas del layout a la geometría que consume el motor. El denso
- * obstruye la línea de visión; ambos dan cobertura.
+ * Traduce las piezas del layout a la geometría que consume el motor. Ligero
+ * y denso obstruyen la visión (13.10) y dan cobertura.
  */
 export function terrenoDePiezas(piezas: PiezaTerreno[]): Terreno[] {
   return piezas.map(p => ({
     id: p.id,
     poligono: poligonoDePieza(p),
-    bloqueaLdV: p.densidad === 'denso',
+    bloqueaLdV: true,
+    esDenso: p.densidad === 'denso',
+    densos: densosDePieza(p),
     daCobertura: true,
     areaId: p.areaId,
   }))

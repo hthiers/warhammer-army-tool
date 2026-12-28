@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Fase, Punto, UnidadEnMesa } from '../types/tablero'
 import type { EstadoUnidadFase, Partida } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
+import { reveladasEn } from '../partida/reducer'
 import { enVigor } from '../partida/estratagemasIA'
 import { GUIA_FASE, MARCA_DE_ACCION, aptitud, estaHecha, estaViva, trabadaCon } from '../partida/fases'
 import { usoDe, vigentesEn } from '../partida/misEstratagemas'
@@ -13,6 +14,16 @@ import { terrenoDePiezas } from '../data/tablero/footprints'
 import { armasDe, blancosDe, esUnica, motivoNoBlanco } from '../engine/ataque'
 import { FUERA_DE_AMENAZA, distanciaEntrePuntos, movimiento } from '../engine/geometria'
 import { resolverUnidad } from '../engine/informe'
+import {
+  COSTE_VUELO,
+  anchoDePaso,
+  atraviesaDenso,
+  chocaConDenso,
+  cruza,
+  elementosDensos,
+  puedeVolar,
+  rutasDesde,
+} from '../engine/rutas'
 import { MapaJuego } from '../mapa/MapaJuego'
 import { Icono, TRAZOS } from '../mapa/Icono'
 import { TOQUE_MIN_MM, cargarDispositivo, pxPorMm } from '../mapa/dispositivos'
@@ -89,7 +100,12 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   const { preparacion } = partida
   // Solo depende de las doctrinas y de los ejércitos.
   const permisos = useMemo(() => permisosDe(partida), [doctrina, doctrinaDe, preparacion])
-  const reglas = useMemo(() => ({ unidades, terreno, unicas: unicas ?? [], permisos }), [unidades, terreno, unicas, permisos])
+  const { ultimoDisparo, ronda, turnoDe } = juego
+  const reveladas = useMemo(() => reveladasEn(partida), [ultimoDisparo, ronda, turnoDe])
+  const reglas = useMemo(
+    () => ({ unidades, terreno, unicas: unicas ?? [], permisos, reveladas }),
+    [unidades, terreno, unicas, permisos, reveladas]
+  )
 
   // ── Ataque abierto ──
   const ataque = juego.ataque ?? null
@@ -226,6 +242,25 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     return movBase(u) + (e?.accion === 'avanza' ? e.d6 ?? 0 : 0)
   }
 
+  /** Avisa si el camino pasa por terreno denso que la unidad no atraviesa. No lo impide:
+   *  la escenografía real la ves tú. */
+  function avisoDeTerreno(u: UnidadEnMesa, pos: Punto): string | null {
+    const perfil = resolverUnidad(u)
+    const densos = elementosDensos(terreno)
+    if (atraviesaDenso(perfil) || !densos.some(d => cruza(u.pos, pos, anchoDePaso(u), d))) return null
+    const alcance = alcanceDeMovimiento(u.instanciaId)
+    if (puedeVolar(perfil) && distanciaEntrePuntos(u.pos, pos) + COSTE_VUELO <= alcance) {
+      return 'Hay terreno denso en el camino: alza el vuelo, con 2" menos de movimiento.'
+    }
+    if (chocaConDenso(pos, anchoDePaso(u), densos)) {
+      return 'Queda sobre terreno denso, y esta unidad no lo atraviesa. Revísalo en la mesa; puedes deshacer.'
+    }
+    const largo = rutasDesde(u.pos, anchoDePaso(u), { medidas: partida.mesa.medidas, densos })(pos)
+    if (!Number.isFinite(largo)) return 'No hay paso hasta ahí sin cruzar terreno denso. Revísalo en la mesa; puedes deshacer.'
+    const texto = `Tiene que rodear terreno denso: son unas ${largo.toFixed(1).replace('.', ',')}"`
+    return largo <= alcance + 0.25 ? `${texto}, y le alcanza.` : `${texto} y mueve ${alcance}". Revísalo en la mesa; puedes deshacer.`
+  }
+
   function mover(id: string, pos: Punto) {
     const u = unidades.find(x => x.instanciaId === id)
     if (!u) return
@@ -252,7 +287,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           : trabadaCon(u, unidades).length > 0
             ? { accion: 'retrocedio', resumen: `Retrocedió ${d}` }
             : { accion: 'movio', resumen: `Movió ${d}` }
-    setAviso(null)
+    setAviso(avisoDeTerreno(u, pos))
     despachar({ tipo: 'moverUnidad', instanciaId: id, pos, estado, marca: MARCA_DE_ACCION[estado.accion] })
   }
 
@@ -468,6 +503,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           blancos={blancoIA ? new Set([blancoIA.instanciaId]) : blancos}
           flechas={accionIA?.hasta && !ajustando ? [{ id: accionIA.id, hasta: accionIA.hasta }] : undefined}
           movimientoDe={alcanceDeMovimiento}
+          reveladas={reveladas}
           // El mapa no dibuja esto mientras arrastras ni con un movimiento por confirmar.
           sobreSeleccion={({ centro, radioPx, ancho, alto }) =>
             accionIA && actorIA && !leyenda ? (
@@ -488,7 +524,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
                 <PanelUnidad
                   unidad={unidadSel}
                   unidades={vivas}
-                  terreno={terreno}
+                  vista={reglas}
                   ayuda={ayudaDe(unidadSel)}
                   // En la mitad contraria a la ficha, para no taparla.
                   arriba={centro.y > alto / 2}

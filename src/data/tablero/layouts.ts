@@ -128,13 +128,19 @@ const LOCAL_ATACANTE: Punto = { x: 18, y: 48 }
 /** Objetivo de expansión del lado del atacante; el otro es su rotación. */
 const EXPANSION_ATACANTE: Punto = { x: 37, y: 41 }
 
+/** El área del centro es su propio espejo: una sola. */
+function areaEspejo(area: string): string {
+  if (area === 'central') return area
+  return area.endsWith("'") ? area.slice(0, -1) : `${area}'`
+}
+
 /**
  * Un layout simétrico se define como 8 pares: se coloca la pieza del lado del
  * atacante y la del defensor sale de rotar 180°. La composición cuadra exacto
  * (2 + 1 + 2 + 1 + 2 pares = 4/2/4/2/4 piezas).
  */
 export function expandirPares(pares: PiezaTerreno[]): PiezaTerreno[] {
-  return pares.flatMap(p => [p, piezaEspejo(p, `${p.id}'`, `${p.areaId}'`)])
+  return pares.flatMap(p => [p, piezaEspejo(p, `${p.id}'`, areaEspejo(p.areaId))])
 }
 
 /**
@@ -145,23 +151,27 @@ export function expandirPares(pares: PiezaTerreno[]): PiezaTerreno[] {
  * un rectángulo horizontal de 11,5" × 8" centrado en la mesa — 16,25" a cada borde
  * lateral (44 − 11,5, mitad por lado) y 26" arriba y abajo (60 − 8, idem).
  *
- * Pendiente de cotejar: los `areaId` compartidos (AB+KL forman un área única)
- * están puestos a ojo, sin comparar con los iconos de ojo del diagrama.
+ * Densidades y áreas cotejadas con los colores y los íconos de ojo del diagrama: el centro
+ * es una sola área, y también cada línea corta con el rectángulo mediano que toca. Los
+ * elementos densos se midieron sobre la imagen (±0,5").
+ *
+ * Pendiente: el diagrama da 25" del centro a cada borde corto (aquí 26"), y deja AB y CD
+ * media pulgada más cerca del borde.
  */
 const PARES_TAKE_HOLD_A: PiezaTerreno[] = [
   // Rectángulos grandes: objetivo local y objetivo de expansión.
-  { id: 'AB', footprint: 'rect-grande', ancla: { x: 14.5, y: 42.5 }, rotacion: 0, densidad: 'denso', areaId: 'local' },
-  { id: 'CD', footprint: 'rect-grande', ancla: { x: 33, y: 36 }, rotacion: 0, densidad: 'denso', areaId: 'expansion' },
+  { id: 'AB', footprint: 'rect-grande', ancla: { x: 14.5, y: 42.5 }, rotacion: 0, densidad: 'denso', densos: [[0.5, 0.4, 6.4, 2.9]], areaId: 'local' },
+  { id: 'CD', footprint: 'rect-grande', ancla: { x: 33, y: 36 }, rotacion: 0, densidad: 'denso', densos: [[0.2, 0.4, 6.2, 4.9], [3.5, 5, 3.1, 6.3]], areaId: 'expansion' },
   // Triángulo del objetivo central.
-  { id: 'EF', footprint: 'triangulo-grande', ancla: { x: 27.75, y: 26 }, rotacion: 90, densidad: 'denso', areaId: 'central' },
+  { id: 'EF', footprint: 'triangulo-grande', ancla: { x: 27.75, y: 26 }, rotacion: 90, densidad: 'denso', densos: [[0.2, 0.2, 3.6, 4.9]], areaId: 'central' },
   // Rectángulos medianos de relleno.
-  { id: 'GH', footprint: 'rect-mediano', ancla: { x: 26.9, y: 47 }, rotacion: 0, densidad: 'denso', areaId: 'relleno-1' },
-  { id: 'IJ', footprint: 'rect-mediano', ancla: { x: 11.9, y: 32.1 }, rotacion: 90, densidad: 'denso', areaId: 'relleno-2' },
+  { id: 'GH', footprint: 'rect-mediano', ancla: { x: 26.9, y: 47 }, rotacion: 0, densidad: 'ligero', areaId: 'relleno-1' },
+  { id: 'IJ', footprint: 'rect-mediano', ancla: { x: 11.9, y: 32.1 }, rotacion: 90, densidad: 'denso', densos: [[0.9, 1.3, 4.2, 1.8]], areaId: 'relleno-2' },
   // Línea larga, adyacente al footprint de la zona de inserción.
-  { id: 'KL', footprint: 'linea-larga', ancla: { x: 1.9, y: 43.1 }, rotacion: 0, densidad: 'ligero', areaId: 'local' },
-  // Líneas cortas de relleno.
-  { id: 'MN', footprint: 'linea-corta', ancla: { x: 21, y: 40.4 }, rotacion: 0, densidad: 'ligero', areaId: 'relleno-3' },
-  { id: 'OP', footprint: 'linea-corta', ancla: { x: 34.1, y: 28.2 }, rotacion: 0, densidad: 'ligero', areaId: 'relleno-4' },
+  { id: 'KL', footprint: 'linea-larga', ancla: { x: 1.9, y: 43.1 }, rotacion: 0, densidad: 'denso', densos: [[3.8, 0.1, 2.5, 2.4]], areaId: 'insercion' },
+  // Líneas cortas de relleno. OP toca al espejo de IJ y forma área con él.
+  { id: 'MN', footprint: 'linea-corta', ancla: { x: 21, y: 40.4 }, rotacion: 0, densidad: 'denso', areaId: 'relleno-3' },
+  { id: 'OP', footprint: 'linea-corta', ancla: { x: 34.1, y: 28.2 }, rotacion: 0, densidad: 'ligero', areaId: "relleno-2'" },
 ]
 
 const TAKE_HOLD_MIRROR_A: LayoutMesa = {

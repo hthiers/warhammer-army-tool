@@ -77,25 +77,58 @@ function segmentoCruzaPoligono(a: Punto, b: Punto, poligono: Punto[]): boolean {
 // ─── Línea de visión y cobertura ──────────────────────────────────────────────
 
 /**
- * Hay línea de visión si el segmento centro-centro no cruza ninguna pieza de
- * terreno que bloquee. Excepción: si alguna de las dos unidades está dentro de
- * esa pieza, no se considera bloqueada (se ve hacia dentro y hacia fuera de la
- * ruina que ocupas).
+ * Dos puntos se ven si la recta entre ellos no cruza un área de terreno, sin contar las
+ * áreas donde está alguno de los dos (13.10).
  */
-export function lineaDeVision(a: UnidadEnMesa, b: UnidadEnMesa, terreno: Terreno[]): boolean {
-  return lineaDeVisionPuntos(a.pos, b.pos, terreno)
+export function lineaDeVisionPuntos(a: Punto, b: Punto, terreno: Terreno[]): boolean {
+  return despejada(a, b, estorban(a, b, terreno))
 }
 
-/** Lo mismo entre dos puntos cualesquiera (p. ej. una posición candidata y un objetivo). */
-export function lineaDeVisionPuntos(a: Punto, b: Punto, terreno: Terreno[]): boolean {
-  for (const t of terreno) {
-    if (!t.bloqueaLdV) continue
-    const algunaDentro =
-      puntoEnPoligono(a, t.poligono) || puntoEnPoligono(b, t.poligono)
-    if (algunaDentro) continue
-    if (segmentoCruzaPoligono(a, b, t.poligono)) return false
-  }
-  return true
+const areaDe = (t: Terreno) => t.areaId ?? t.id
+
+/** Áreas que pueden tapar la vista entre dos unidades, con `margen` para lo ancho de sus fichas. */
+function estorban(a: Punto, b: Punto, terreno: Terreno[], margen = 0): Terreno[] {
+  // Varias piezas pueden formar una sola área: estar en una es estar en todas.
+  const dentro = new Set(terreno.filter(t => puntoEnPoligono(a, t.poligono) || puntoEnPoligono(b, t.poligono)).map(areaDe))
+  const x0 = Math.min(a.x, b.x) - margen
+  const x1 = Math.max(a.x, b.x) + margen
+  const y0 = Math.min(a.y, b.y) - margen
+  const y1 = Math.max(a.y, b.y) + margen
+  // Lo que queda entero a un lado de las dos no puede estorbar.
+  const alLado = ({ poligono }: Terreno) =>
+    poligono.every(v => v.x < x0) || poligono.every(v => v.x > x1) || poligono.every(v => v.y < y0) || poligono.every(v => v.y > y1)
+  return terreno.filter(t => t.bloqueaLdV && !dentro.has(areaDe(t)) && !alLado(t))
+}
+
+const despejada = (a: Punto, b: Punto, piezas: Terreno[]) => !piezas.some(t => segmentoCruzaPoligono(a, b, t.poligono))
+
+/** El centro de la ficha y ocho puntos hacia su borde: dónde puede haber miniaturas. */
+function puntosDe(u: UnidadEnMesa): Punto[] {
+  const r = u.radio * 0.75
+  const borde = Array.from({ length: 8 }, (_, k) => (k * Math.PI) / 4)
+  return [u.pos, ...borde.map(a => ({ x: u.pos.x + Math.cos(a) * r, y: u.pos.y + Math.sin(a) * r }))]
+}
+
+/** Hay visión si alguna recta entre las dos fichas pasa: basta con que alguien vea a alguien. */
+export function lineaDeVision(a: UnidadEnMesa, b: UnidadEnMesa, terreno: Terreno[]): boolean {
+  const piezas = estorban(a.pos, b.pos, terreno, Math.max(a.radio, b.radio))
+  if (piezas.length === 0 || despejada(a.pos, b.pos, piezas)) return true
+  const hasta = puntosDe(b)
+  return puntosDe(a).some(p => hasta.some(q => despejada(p, q, piezas)))
+}
+
+/** ¿El terreno tapa la mitad o más de la ficha `b` vista desde `a`? */
+export function tapadaAMedias(a: UnidadEnMesa, b: UnidadEnMesa, terreno: Terreno[]): boolean {
+  const piezas = estorban(a.pos, b.pos, terreno, Math.max(a.radio, b.radio))
+  if (piezas.length === 0) return false
+  const tapados = puntosDe(b).filter(q => !despejada(a.pos, q, piezas)).length
+  return tapados * 2 >= 9
+}
+
+/** Está en un área de terreno con algún elemento denso. */
+export function enAreaDensa(u: UnidadEnMesa, terreno: Terreno[]): boolean {
+  const areas = new Set(terreno.filter(t => t.esDenso).map(areaDe))
+  return terreno.some(t => areas.has(areaDe(t)) && puntoEnPoligono(u.pos, t.poligono))
 }
 
 export function enCobertura(u: UnidadEnMesa, terreno: Terreno[]): boolean {

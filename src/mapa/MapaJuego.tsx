@@ -4,8 +4,9 @@ import type { Punto, Rol, UnidadEnMesa } from '../types/tablero'
 import { MESA_ALTO, MESA_ANCHO } from '../types/tablero'
 import type { ObjetivoMesa, PiezaTerreno, ZonaDespliegue } from '../types/tablero'
 import { terrenoDePiezas } from '../data/tablero/footprints'
-import { FUERA_DE_AMENAZA, controlObjetivo, distancia, distanciaEntrePuntos, lineaDeVision, movimiento } from '../engine/geometria'
+import { FUERA_DE_AMENAZA, controlObjetivo, distancia, distanciaEntrePuntos, movimiento } from '../engine/geometria'
 import { ocDe } from '../engine/adjuntas'
+import { laVe } from '../engine/ataque'
 import { heridasMaximas, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
 import type { Asiento, Camara } from './camara'
@@ -87,6 +88,8 @@ interface Props {
   sobreSeleccion?: (p: { id: string; centro: Punto; radioPx: number; ancho: number; alto: number }) => ReactNode
   /** Colorea cada objetivo según quién lo controla y muestra la suma de OC. */
   mostrarControl?: boolean
+  /** Las que dispararon hace poco: el terreno denso no las oculta. */
+  reveladas?: string[]
   /** Arco de heridas restantes alrededor de las fichas dañadas. */
   mostrarHeridas?: boolean
 
@@ -177,6 +180,7 @@ export function MapaJuego(props: Props) {
     mostrarControl = false,
     mostrarHeridas = false,
     flechas,
+    reveladas,
     libre = false,
     distanciaIman = FUERA_DE_AMENAZA,
   } = props
@@ -539,11 +543,11 @@ export function MapaJuego(props: Props) {
     if (!unidadSel || arrastre) return []
     return enMesa
       .filter(u => u.bando !== unidadSel.bando)
-      .map(u => ({ u, d: distancia(unidadSel, u), ldv: lineaDeVision(unidadSel, u, terreno) }))
+      .map(u => ({ u, d: distancia(unidadSel, u), ldv: laVe(unidadSel, u, { terreno, reveladas }) }))
       .filter(m => m.d <= 24)
       .sort((a, b) => a.d - b.d)
       .slice(0, 5)
-  }, [unidadSel, enMesa, terreno, arrastre])
+  }, [unidadSel, enMesa, terreno, reveladas, arrastre])
 
   /** Movimiento en curso: el arrastre o, al soltar, el pendiente de confirmar. */
   const ayuda = arrastre ?? pendiente
@@ -636,7 +640,7 @@ export function MapaJuego(props: Props) {
             <polygon
               key={t.id}
               points={pts(t.poligono)}
-              className={t.bloqueaLdV ? styles.terrenoDenso : styles.terrenoLigero}
+              className={t.esDenso ? styles.terrenoDenso : styles.terrenoLigero}
               vectorEffect="non-scaling-stroke"
             />
           ))}

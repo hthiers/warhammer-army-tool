@@ -191,6 +191,17 @@ function primerTurno(p: Partida): Lado {
   return p.preparacion.mision?.primero ?? 'propio'
 }
 
+/** Turnos jugados por los dos bandos, contando desde 0. */
+function turnoDeBatalla(p: Partida): number {
+  return p.juego.ronda * 2 + (p.juego.turnoDe === primerTurno(p) ? 0 : 1)
+}
+
+/** Las que dispararon en este turno o en el anterior: no pueden estar ocultas (13.09). */
+export function reveladasEn(p: Partida): string[] {
+  const ahora = turnoDeBatalla(p)
+  return Object.entries(p.juego.ultimoDisparo ?? {}).flatMap(([id, t]) => (ahora - t <= 1 ? [id] : []))
+}
+
 function conMarca(u: UnidadEnMesa, marca?: MarcaEstado, quitar?: MarcaEstado): UnidadEnMesa {
   const marcas = u.marcas.filter(m => m !== marca && m !== quitar)
   return { ...u, marcas: marca ? [...marcas, marca] : marcas }
@@ -281,7 +292,13 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
                 ),
               }
             : p.mesa,
-        juego: { ...p.juego, estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado } },
+        juego: {
+          ...p.juego,
+          estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado },
+          ...(a.estado.accion === 'disparo' && {
+            ultimoDisparo: { ...p.juego.ultimoDisparo, [a.instanciaId]: turnoDeBatalla(p) },
+          }),
+        },
       }
     case 'iniciarAtaque':
       return {

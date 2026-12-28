@@ -569,7 +569,7 @@ export function Tablero2D() {
               >
                 <polygon
                   points={puntosSvg(vista, t.poligono)}
-                  className={`${t.bloqueaLdV ? styles.terrenoDenso : styles.terrenoLigero} ${
+                  className={`${t.esDenso ? styles.terrenoDenso : styles.terrenoLigero} ${
                     t.id === piezaSel ? styles.piezaSel : ''
                   }`}
                 />

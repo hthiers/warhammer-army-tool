@@ -85,7 +85,7 @@ export function AtaqueIA({ accion, atacante, blanco, ctx, recorrido, recordar, o
       ),
     [perfil, armas, atacante, blanco, ctx]
   )
-  const [cobertura, setCobertura] = useState(() => ctx.modo === 'disparo' && coberturaProbable(blanco, ctx.terreno))
+  const [cobertura, setCobertura] = useState(() => ctx.modo === 'disparo' && coberturaProbable(atacante, blanco, ctx.terreno))
   const [porque, setPorque] = useState(false)
   const [penaliza, setPenaliza] = useState({ impactar: false, herir: false, fp: false })
   const [tiradas, setTiradas] = useState<Tirada[] | null>(null)

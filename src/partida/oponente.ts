@@ -3,7 +3,7 @@ import type { Fase, Lado, MarcaEstado, ObjetivoMesa, Pulgadas, Punto, Terreno, U
 import { DIRECTIVAS_MOVIMIENTO, PRIORIDADES_BLANCO } from '../data/ia/necrones'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import type { Contexto, ModoAtaque } from '../engine/ataque'
-import { armasDe, blancosDe, calcular, enCampo, motivoNoArma, trabadaCon, usosPorDefecto } from '../engine/ataque'
+import { armasDe, blancosDe, calcular, enCampo, laVe, motivoNoArma, seRefugia, trabadaCon, usosPorDefecto } from '../engine/ataque'
 import {
   FUERA_DE_AMENAZA,
   RANGO_OBJETIVO,
@@ -12,13 +12,24 @@ import {
   distanciaAPunto,
   distanciaEntrePuntos,
   enCobertura,
-  lineaDeVision,
   movimiento,
   puntoEnPoligono,
 } from '../engine/geometria'
 import { heridasMaximas, heridasTotales, reanimar } from '../engine/heridas'
 import { ocDe } from '../engine/adjuntas'
 import { resolverUnidad } from '../engine/informe'
+import type { Ruta } from '../engine/rutas'
+import {
+  COSTE_VUELO,
+  aSegmento,
+  anchoDePaso,
+  atraviesaDenso,
+  chocaConDenso,
+  cruza,
+  elementosDensos,
+  puedeVolar,
+  rutasDesde,
+} from '../engine/rutas'
 import {
   enObjetivoSuyo,
   objetivosAlAlcance,
@@ -31,6 +42,7 @@ import {
 } from './estratagemasIA'
 import { aMitadDeEfectivos, aptitud, estaHecha } from './fases'
 import { permisosDe } from './permisos'
+import { reveladasEn } from './reducer'
 import { rolDeUnidad } from './sugerencia'
 import type { EstadoUnidadFase, EstratagemaUsada, Partida } from './tipos'
 import { zonaDe } from './zonas'
@@ -192,6 +204,7 @@ const contextoDe = (p: Partida): Contexto => ({
   terreno: terrenoDePiezas(p.mesa.piezas),
   unicas: p.juego.unicas ?? [],
   permisos: permisosDe(p),
+  reveladas: reveladasEn(p),
 })
 
 function dadosDeDisparo(p: Partida, u: UnidadEnMesa, b: UnidadEnMesa): number {
@@ -289,34 +302,51 @@ interface Mesa {
   ctx: Omit<Contexto, 'modo'>
 }
 
-/** Distancia de un punto a un segmento, para no atravesar enemigos. */
-function aSegmento(p: Punto, a: Punto, b: Punto): number {
-  const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2
-  if (l2 === 0) return distanciaEntrePuntos(p, a)
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2))
-  return distanciaEntrePuntos(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) })
-}
-
-/** ¿Puede la unidad ir en línea recta y quedar ahí? No revisa la zona de amenaza. */
+/** ¿Puede la unidad quedar ahí? No revisa el camino ni la zona de amenaza. */
 function cabe(u: UnidadEnMesa, c: Punto, m: Mesa): boolean {
   const { ancho, alto } = m.p.mesa.medidas
   if (c.x < u.radio || c.y < u.radio || c.x > ancho - u.radio || c.y > alto - u.radio) return false
-  return m.unidades.every(o => {
-    if (o.instanciaId === u.instanciaId || !enCampo(o)) return true
-    const suma = u.radio + o.radio
-    if (distanciaEntrePuntos(c, o.pos) < suma) return false
-    return o.bando === u.bando || aSegmento(o.pos, u.pos, c) >= suma
-  })
+  if (!atraviesaDenso(resolverUnidad(u)) && chocaConDenso(c, anchoDePaso(u), elementosDensos(m.terreno))) return false
+  return m.unidades.every(
+    o => o.instanciaId === u.instanciaId || !enCampo(o) || distanciaEntrePuntos(c, o.pos) >= u.radio + o.radio
+  )
+}
+
+/** Lo que le cuesta llegar a cada punto: en línea recta sin atravesar enemigos, rodeando
+ *  el terreno denso si no puede cruzarlo, o volando por encima con 2" menos. */
+function rutaDe(u: UnidadEnMesa, m: Mesa, tope?: Pulgadas): Ruta {
+  const perfil = resolverUnidad(u)
+  const enemigos = m.unidades.filter(o => o.bando !== u.bando && enCampo(o))
+  const recta: Ruta = c =>
+    enemigos.every(o => aSegmento(o.pos, u.pos, c) >= u.radio + o.radio) ? distanciaEntrePuntos(u.pos, c) : Infinity
+  const densos = elementosDensos(m.terreno)
+  if (atraviesaDenso(perfil) || densos.length === 0) return recta
+  const porTierra = rutasDesde(u.pos, anchoDePaso(u), { medidas: m.p.mesa.medidas, densos, otras: enemigos, tope })
+  if (!puedeVolar(perfil)) return porTierra
+  return c => Math.min(porTierra(c), distanciaEntrePuntos(u.pos, c) + COSTE_VUELO)
+}
+
+/** Cómo esquiva el terreno denso para llegar ahí, para explicárselo al jugador. */
+function rodeo(u: UnidadEnMesa, c: Punto, m: Mesa): string {
+  const perfil = resolverUnidad(u)
+  if (atraviesaDenso(perfil)) return ''
+  if (!elementosDensos(m.terreno).some(d => cruza(u.pos, c, anchoDePaso(u), d))) return ''
+  const d = rutaDe(u, m)(c)
+  if (puedeVolar(perfil) && Math.abs(d - distanciaEntrePuntos(u.pos, c) - COSTE_VUELO) < 0.01) {
+    return ' Alza el vuelo sobre el terreno denso, con 2" menos de movimiento.'
+  }
+  return ` Rodea el terreno denso: recorre ${coma(d)}".`
 }
 
 /** La posición alcanzable con menor `costo`. Prueba de media en media pulgada. */
 function mejorPosicion(u: UnidadEnMesa, alcance: Pulgadas, m: Mesa, costo: (en: UnidadEnMesa) => number): Punto {
+  const ruta = rutaDe(u, m, alcance)
   let mejor = { pos: u.pos, costo: trabadaCon(u, m.unidades).length > 0 ? Infinity : costo(u) }
   for (let r = 0.5; r <= alcance + 1e-6; r += 0.5) {
     for (let k = 0; k < 36; k++) {
       const a = (k * Math.PI) / 18
       const pos = { x: u.pos.x + Math.cos(a) * r, y: u.pos.y + Math.sin(a) * r }
-      if (!cabe(u, pos, m)) continue
+      if (!cabe(u, pos, m) || ruta(pos) > alcance + 1e-6) continue
       const en = { ...u, pos }
       if (m.unidades.some(e => e.bando !== u.bando && enCampo(e) && distancia(en, e) < FUERA_DE_AMENAZA)) continue
       // A igual resultado, la que mueve menos.
@@ -356,29 +386,44 @@ function metaDe(u: UnidadEnMesa, plan: PlanIA, m: Mesa): Meta | null {
   const excepcion = dir.excepciones.find(e => e.rol === rol)
   const porque = `Directiva ${dir.nombre}. ${excepcion ? excepcion.entonces : dir.reglaGeneral}`
   const enemigos = m.unidades.filter(e => e.bando !== u.bando && enCampo(e))
-  const visibles = enemigos.filter(e => lineaDeVision(u, e, m.terreno))
-  const cobertura = (en: UnidadEnMesa) => (enCobertura(en, m.terreno) ? 0 : 1)
+  const visibles = enemigos.filter(e => laVe(u, e, m.ctx))
+  const perfil = resolverUnidad(u)
+  const cobertura = (en: UnidadEnMesa) => (seRefugia(perfil) && enCobertura(en, m.terreno) ? 0 : 1)
+  /** Lo que falta hasta un círculo. Quien rodea el terreno lo mide por el camino, para no
+   *  quedar pegado detrás de una ruina. */
+  const hastaCirculo = (pos: Punto, radio: Pulgadas): ((en: UnidadEnMesa) => Pulgadas) => {
+    const recta = (en: UnidadEnMesa) => Math.max(0, distanciaEntrePuntos(en.pos, pos) - radio - en.radio)
+    const densos = elementosDensos(m.terreno)
+    if (atraviesaDenso(perfil) || puedeVolar(perfil) || densos.length === 0) return recta
+    const ruta = rutasDesde(pos, anchoDePaso(u), { medidas: m.p.mesa.medidas, densos })
+    return en => {
+      const d = ruta(en.pos)
+      return Number.isFinite(d) ? Math.max(0, d - radio - en.radio) : recta(en) + 60
+    }
+  }
 
-  const haciaEnemigo = (e: UnidadEnMesa | undefined): Meta | null =>
-    e
-      ? {
-          costo: en => distancia(en, e) + cobertura(en) * 0.3,
-          falta: en => distancia(en, e) - FUERA_DE_AMENAZA,
-          texto: `Se acerca a ${nombre(e)}`,
-          porque,
-        }
-      : null
+  const haciaEnemigo = (e: UnidadEnMesa | undefined): Meta | null => {
+    if (!e) return null
+    const d = hastaCirculo(e.pos, e.radio)
+    return {
+      costo: en => d(en) + cobertura(en) * 0.3,
+      falta: en => d(en) - FUERA_DE_AMENAZA,
+      texto: `Se acerca a ${nombre(e)}`,
+      porque,
+    }
+  }
 
-  const haciaObjetivo = (o: ObjetivoMesa | undefined): Meta | null =>
-    o
-      ? {
-          // Dentro del alcance del objetivo da lo mismo dónde: ahí prefiere cobertura.
-          costo: en => Math.max(RANGO_OBJETIVO - 1, distanciaAPunto(en, o.pos)) + cobertura(en) * 0.5,
-          falta: en => distanciaAPunto(en, o.pos) - RANGO_OBJETIVO,
-          texto: 'Va hacia un objetivo',
-          porque,
-        }
-      : null
+  const haciaObjetivo = (o: ObjetivoMesa | undefined): Meta | null => {
+    if (!o) return null
+    const d = hastaCirculo(o.pos, 0)
+    return {
+      // Dentro del alcance del objetivo da lo mismo dónde: ahí prefiere cobertura.
+      costo: en => Math.max(RANGO_OBJETIVO - 1, d(en)) + cobertura(en) * 0.5,
+      falta: en => d(en) - RANGO_OBJETIVO,
+      texto: 'Va hacia un objetivo',
+      porque,
+    }
+  }
 
   const junto = (): Meta | null => {
     const a = masCercana(u, m.unidades.filter(x => x !== u && x.bando === u.bando && enCampo(x) && ['linea', 'mando'].includes(rolDe(x))))
@@ -427,7 +472,6 @@ function metaDe(u: UnidadEnMesa, plan: PlanIA, m: Mesa): Meta | null {
       return haciaObjetivo(ordenados[0])
     }
     case 4: {
-      const perfil = resolverUnidad(u)
       if (rol === 'asalto' && perfil && !aMitadDeEfectivos(u, perfil)) return haciaEnemigo(masCercana(u, enemigos))
       if (rol === 'disparo') return aTiro(12)
       return replegarse(u, m, porque)
@@ -445,7 +489,7 @@ function replegarse(u: UnidadEnMesa, m: Mesa, porque: string): Meta | null {
   const centro = { x: zona.reduce((s, q) => s + q.x, 0) / zona.length, y: zona.reduce((s, q) => s + q.y, 0) / zona.length }
   const lejos = (en: UnidadEnMesa) => (puntoEnPoligono(en.pos, zona) ? 0 : distanciaEntrePuntos(en.pos, centro))
   return {
-    costo: en => lejos(en) + (enCobertura(en, m.terreno) ? 0 : 3),
+    costo: en => lejos(en) + (seRefugia(resolverUnidad(u)) && enCobertura(en, m.terreno) ? 0 : 3),
     falta: () => 0,
     texto: 'Se repliega hacia su zona',
     porque,
@@ -478,7 +522,7 @@ function mover(u: UnidadEnMesa, plan: PlanIA, m: Mesa): AccionIA {
       id,
       tipo: 'mover',
       texto: 'Retrocede',
-      porque,
+      porque: porque + rodeo(u, hasta, m),
       hasta,
       alcance: mov,
       estado: { accion: 'retrocedio', resumen: 'Retrocedió' },
@@ -503,7 +547,7 @@ function mover(u: UnidadEnMesa, plan: PlanIA, m: Mesa): AccionIA {
       id,
       tipo: 'mover',
       texto: `${meta.texto}, avanzando`,
-      porque: `${meta.porque} Avanza (sacó ${dado}: ${mov}" + ${dado} = ${mov + dado}") porque todavía no alcanza a nadie.`,
+      porque: `${meta.porque} Avanza (sacó ${dado}: ${mov}" + ${dado} = ${mov + dado}") porque todavía no alcanza a nadie.${rodeo(u, hasta, m)}`,
       hasta,
       alcance: mov + dado,
       estado: { accion: 'avanzo', d6: dado, resumen: 'Avanzó' },
@@ -515,7 +559,7 @@ function mover(u: UnidadEnMesa, plan: PlanIA, m: Mesa): AccionIA {
     id,
     tipo: 'mover',
     texto: meta.texto,
-    porque: meta.porque,
+    porque: meta.porque + rodeo(u, hasta, m),
     hasta,
     alcance: mov,
     estado: { accion: 'movio', resumen: 'Movió' },
@@ -591,16 +635,17 @@ function disparar(u: UnidadEnMesa, blancos: UnidadEnMesa[], plan: PlanIA, m: Mes
 /** Dónde termina una carga contra `e` moviendo hasta `alcance`, o null si no llega:
  *  a 1" si se puede, y si no a 2", sin trabarse con nadie más. */
 function destinoCarga(u: UnidadEnMesa, e: UnidadEnMesa, alcance: Pulgadas, m: Mesa): Punto | null {
+  const ruta = rutaDe(u, m, alcance)
   for (const sep of [0.9, 1.9]) {
     const r = u.radio + e.radio + sep
     const base = Math.atan2(u.pos.y - e.pos.y, u.pos.x - e.pos.x)
     const opciones = Array.from({ length: 48 }, (_, k) => base + (k * Math.PI) / 24)
       .map(a => ({ x: e.pos.x + Math.cos(a) * r, y: e.pos.y + Math.sin(a) * r }))
       .filter(pos => {
-        if (distanciaEntrePuntos(u.pos, pos) > alcance || !cabe(u, pos, m)) return false
+        if (!cabe(u, pos, m) || ruta(pos) > alcance) return false
         return trabadaCon({ ...u, pos }, m.unidades).every(x => x.instanciaId === e.instanciaId)
       })
-      .sort((a, b) => distanciaEntrePuntos(u.pos, a) - distanciaEntrePuntos(u.pos, b))
+      .sort((a, b) => ruta(a) - ruta(b))
     if (opciones.length > 0) return opciones[0]
   }
   return null
@@ -628,7 +673,7 @@ function cargar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
         id: u.instanciaId,
         tipo: 'cargar',
         texto: `Carga contra ${nombre(e)}: sacó ${total} y llega`,
-        porque,
+        porque: porque + rodeo(u, hasta, m),
         hasta,
         alcance: total,
         blancoId: e.instanciaId,
@@ -655,7 +700,7 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
   const { fase, estadoFase, turnoDe } = p.juego
   const { unidades } = p.mesa
   const terreno = terrenoDePiezas(p.mesa.piezas)
-  const ctx = { unidades, terreno, unicas: p.juego.unicas ?? [], permisos: permisosDe(p) }
+  const ctx = { unidades, terreno, unicas: p.juego.unicas ?? [], permisos: permisosDe(p), reveladas: reveladasEn(p) }
   const m: Mesa = { p, unidades, terreno, ctx }
 
   const plan: PlanIA = {

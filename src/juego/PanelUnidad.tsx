@@ -1,5 +1,6 @@
 import type { Terreno, UnidadEnMesa } from '../types/tablero'
-import { distancia, lineaDeVision } from '../engine/geometria'
+import { estaOculta, laVe } from '../engine/ataque'
+import { distancia } from '../engine/geometria'
 import { componentesDe } from '../engine/adjuntas'
 import { aplicarDano, hayHerida, heridasDeLaHerida, heridasMaximas, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
@@ -9,7 +10,8 @@ import styles from './PanelUnidad.module.css'
 interface Props {
   unidad: UnidadEnMesa
   unidades: UnidadEnMesa[]
-  terreno: Terreno[]
+  /** Lo que hace falta para saber quién ve a quién. */
+  vista: { terreno: Terreno[]; reveladas?: string[] }
   /** Qué puede hacer ahora o qué hizo. */
   ayuda: string | null
   /** Contra el borde de arriba en vez del de abajo. */
@@ -27,13 +29,13 @@ const NOMBRE_MARCA: Partial<Record<UnidadEnMesa['marcas'][number], string>> = {
 }
 
 /** Ficha breve de la unidad tocada, sobre el mapa. */
-export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambiar, onVerFicha }: Props) {
+export function PanelUnidad({ unidad, unidades, vista, ayuda, arriba, onCambiar, onVerFicha }: Props) {
   const perfil = resolverUnidad(unidad)
   if (!perfil) return null
   const { stats } = perfil
   const cercanas = unidades
     .filter(u => u.bando !== unidad.bando && estaViva(u))
-    .map(u => ({ u, d: distancia(unidad, u), ldv: lineaDeVision(unidad, u, terreno) }))
+    .map(u => ({ u, d: distancia(unidad, u), ldv: laVe(unidad, u, vista) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, 3)
 
@@ -54,6 +56,7 @@ export function PanelUnidad({ unidad, unidades, terreno, ayuda, arriba, onCambia
       <div className={styles.cabecera}>
         <span className={unidad.bando === 'propio' ? styles.puntoPropio : styles.puntoEnemigo} />
         <h2 className={styles.nombre}>{perfil.nombre}</h2>
+        {estaOculta(unidad, vista) && <span className={styles.marca}>Oculta a más de 15"</span>}
         {marcas.map(m => (
           <span key={m} className={styles.marca}>
             {m}

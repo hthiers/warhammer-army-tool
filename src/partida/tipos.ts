@@ -163,6 +163,8 @@ export interface Partida {
     estratagemas?: EstratagemaUsada[]
     /** Unidades que ya reanimaron en esta fase. */
     reanimadas?: string[]
+    /** Turno de la batalla en que cada unidad disparó por última vez, para saber si está oculta. */
+    ultimoDisparo?: Record<string, number>
     evento?: EventoJuego | null
     /** Doctrina de Combate activa, y las ya elegidas en la batalla. */
     doctrina?: DoctrinaId | null

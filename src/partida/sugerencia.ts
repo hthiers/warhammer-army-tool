@@ -13,7 +13,9 @@ import {
   movimiento,
   puntoEnPoligono,
 } from '../engine/geometria'
+import { estaOculta, seRefugia } from '../engine/ataque'
 import { resolverUnidad } from '../engine/informe'
+import { anchoDePaso, atraviesaDenso, chocaConDenso, elementosDensos } from '../engine/rutas'
 import type { Partida } from './tipos'
 import { HOLGURA, cabeEnZona, caja, rolDe, zonaDe } from './zonas'
 
@@ -77,11 +79,6 @@ export function rolDeUnidad(u: Unidad): RolIA {
 function alcanceMaximo(u: Unidad): Pulgadas {
   const rangos = u.distancia.filter(a => !a.opcional).map(a => alcanceArma(a.rango))
   return Math.max(0, ...rangos.filter((r): r is number => typeof r === 'number'))
-}
-
-/** Vehículos y monstruos no caben entre los muros del terreno denso. */
-function esVoluminosa(u: Unidad): boolean {
-  return u.palabrasClave.some(k => k === 'Vehículo' || k === 'Monstruo')
 }
 
 function puedeAcompanar(u: Unidad, anfitriona: Unidad): boolean {
@@ -179,11 +176,11 @@ export function sugerirUbicaciones(p: Partida, bando: Lado, unidades: UnidadEnMe
   const miradas = zonaRival ? puntosDeZona(zonaRival.poligono, PASO_EXPOSICION) : []
 
   // Lo que depende solo de la posición se calcula una vez para todo el ejército.
+  const densos = elementosDensos(terreno)
   const rejilla = puntosDeZona(zona.poligono, PASO).map(c => ({
     c,
     expuesta: exposicion(c, miradas, terreno),
     cubierta: terreno.some(t => t.daCobertura && puntoEnPoligono(c, t.poligono)),
-    enDenso: terreno.some(t => t.bloqueaLdV && puntoEnPoligono(c, t.poligono)),
     ve: blancos.filter(o => lineaDeVisionPuntos(c, o.pos, terreno)),
     avance: (rol === 'defensor' ? c.y - y0 : y1 - c.y) / fondo,
   }))
@@ -206,7 +203,8 @@ export function sugerirUbicaciones(p: Partida, bando: Lado, unidades: UnidadEnMe
     const w = x.anfitriona ? PESOS.mando : PESOS[x.rol]
     const mov = Math.max(1, movimiento(perfil.stats.MOV))
     const alcance = alcanceMaximo(perfil) + mov
-    const voluminosa = esVoluminosa(perfil)
+    const pasaDenso = atraviesaDenso(perfil)
+    const refugio = seRefugia(perfil)
 
     const metas = x === guardiana ? p.mesa.objetivos.filter(esLocal) : disputados
     const pesoObjetivo = (x === guardiana ? Math.max(w.objetivo, 4) : w.objetivo) * postura.objetivo
@@ -219,6 +217,8 @@ export function sugerirUbicaciones(p: Partida, bando: Lado, unidades: UnidadEnMe
     for (const q of rejilla) {
       const { c } = q
       if (!cabeEnZona(c, u.radio, zona.poligono)) continue
+      // Quien no atraviesa el terreno denso no cabe entre sus muros (13.06).
+      if (!pasaDenso && chocaConDenso(c, anchoDePaso(u), densos)) continue
       if (amigas.some(a => distanciaEntrePuntos(a.pos, c) < a.radio + u.radio + HOLGURA)) continue
 
       let puntaje = 0
@@ -243,8 +243,7 @@ export function sugerirUbicaciones(p: Partida, bando: Lado, unidades: UnidadEnMe
         const brecha = Math.min(...acompanadas.map(a => distanciaEntrePuntos(a.pos, c) - a.radio - u.radio))
         puntaje += w.apoyo / (1 + Math.max(0, brecha - HOLGURA) / 3)
       }
-      if (q.cubierta) puntaje += w.cobertura
-      if (voluminosa && q.enDenso) puntaje -= 5
+      if (q.cubierta && refugio) puntaje += w.cobertura
       puntaje -= w.oculta * factorOculta * q.expuesta
       puntaje += w.avance * (w.avance > 0 ? postura.avance : 1) * q.avance
       // Desempate: hacia el centro, para no amontonarse en una esquina.
@@ -306,7 +305,10 @@ export function explicarPosicion(p: Partida, u: UnidadEnMesa): ExplicacionPosici
   const hechos: string[] = []
 
   if (terreno.length > 0) {
-    if (enCobertura(u, terreno)) hechos.push('en cobertura')
+    if (seRefugia(perfil) && enCobertura(u, terreno)) hechos.push(estaOculta(u, { terreno }) ? 'en cobertura y oculta a más de 15"' : 'en cobertura')
+    if (!atraviesaDenso(perfil) && chocaConDenso(u.pos, anchoDePaso(u), elementosDensos(terreno))) {
+      hechos.push('encima de terreno denso que no puede atravesar')
+    }
     if (zonaRival) {
       const e = exposicion(u.pos, puntosDeZona(zonaRival.poligono, PASO_EXPOSICION), terreno)
       hechos.push(

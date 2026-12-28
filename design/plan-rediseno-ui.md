@@ -505,6 +505,14 @@ responden aquí, probando sobre la pantalla real.
   fase de mando y de las fases de combate. Al Capitán y al Teniente les da su propia doctrina.
   Pendiente: [PRECISIÓN], revivir a la miniatura que elija el jugador y separar daño a mano
   entre personajes.
+- Terreno según la sección 13: ligero y denso tapan la vista a través de su área; la
+  infantería en un área con terreno denso queda oculta a más de 15" si no disparó en este
+  turno ni en el anterior; y quien no atraviesa el denso lo rodea (`src/engine/rutas.ts`) o lo
+  vuela con 2" menos. La IA lo cumple; al jugador se le avisa sin impedírselo.
+- Escenografía: set «Campos de batalla: Armageddon». Solo está cargado el layout 1-A.
+  Pendiente: corregir sus medidas (centro a 25" de los bordes cortos, no 26") y cargar los demás.
+- Pendiente: los objetivos son el área de terreno completa (14.01 y 14.02). La app todavía mide
+  3" desde un marcador.
 - Falta: aplicar solas las estratagemas del jugador y las demás de la IA.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
   desesperada, agruparse y consolidar.

@@ -97,7 +97,7 @@ export function PanelAtaque({ atacante, blanco, ctx, recorrido, recordar, evasiv
     armas.forEach((_, i) => (r[i] = Math.min(Math.max(0, (quiere[i] ?? 0) - previas[i]), tope(i, r))))
     return r
   })
-  const [cobertura, setCobertura] = useState(() => ctx.modo === 'disparo' && coberturaProbable(blanco, ctx.terreno))
+  const [cobertura, setCobertura] = useState(() => ctx.modo === 'disparo' && coberturaProbable(atacante, blanco, ctx.terreno))
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const [acum, setAcum] = useState<Acumulado>(NADA)
   const [final, setFinal] = useState(false)

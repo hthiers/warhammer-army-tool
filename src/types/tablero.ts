@@ -138,8 +138,9 @@ export type FootprintId =
   | 'linea-larga'
   | 'linea-corta'
 
-/** El terreno denso (verde en los diagramas) obstruye la línea de visión; el
- *  ligero (amarillo) no. */
+/** Verde en los diagramas, el denso; amarillo, el ligero. Los dos obstruyen la visión
+ *  (13.10); solo el denso oculta (13.09) y frena a quien no es infantería (13.06). Una
+ *  pieza con elementos de ambos es densa. */
 export type Densidad = 'denso' | 'ligero'
 
 /** Pieza colocada sobre la mesa. Es la fuente de verdad del terreno. */
@@ -154,6 +155,9 @@ export interface PiezaTerreno {
   /** Refleja la forma antes de rotar. Solo relevante en los triángulos. */
   reflejada?: boolean
   densidad: Densidad
+  /** Dónde están sus elementos densos, como [x, y, ancho, alto] desde el ancla y sin girar.
+   *  Sin esto, una pieza densa lo es entera. */
+  densos?: [number, number, number, number][]
   /**
    * Piezas con el mismo `areaId` cuentan como un ÁREA DE TERRENO ÚNICA (ojo
    * abierto en el diagrama). Con `areaId` distinto son ÁREAS SEPARADAS (ojo
@@ -169,8 +173,11 @@ export interface PiezaTerreno {
 export interface Terreno {
   id: string
   poligono: Punto[]
-  /** El terreno denso obstruye; el ligero no. */
+  /** Ligero o denso: tapa la vista a través de su área (13.10). */
   bloqueaLdV: boolean
+  esDenso: boolean
+  /** Elementos densos: lo que rodea quien no los atraviesa. */
+  densos: Punto[][]
   daCobertura: boolean
   /** Piezas con el mismo valor forman un área de terreno única. */
   areaId?: string
