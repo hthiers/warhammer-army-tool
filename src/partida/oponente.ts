@@ -6,10 +6,13 @@ import type { Contexto, ModoAtaque } from '../engine/ataque'
 import { armasDe, blancosDe, calcular, enCampo, laVe, motivoNoArma, seRefugia, trabadaCon, usosPorDefecto } from '../engine/ataque'
 import {
   FUERA_DE_AMENAZA,
-  RANGO_OBJETIVO,
+  aSegmento,
   controlObjetivo,
   distancia,
   distanciaAPunto,
+  enObjetivo,
+  faltaParaObjetivo,
+  parteEnObjetivo,
   distanciaEntrePuntos,
   enCobertura,
   movimiento,
@@ -21,7 +24,6 @@ import { resolverUnidad } from '../engine/informe'
 import type { Ruta } from '../engine/rutas'
 import {
   COSTE_VUELO,
-  aSegmento,
   anchoDePaso,
   atraviesaDenso,
   chocaConDenso,
@@ -415,11 +417,16 @@ function metaDe(u: UnidadEnMesa, plan: PlanIA, m: Mesa): Meta | null {
 
   const haciaObjetivo = (o: ObjetivoMesa | undefined): Meta | null => {
     if (!o) return null
-    const d = hastaCirculo(o.pos, 0)
+    const porCamino = hastaCirculo(o.pos, 0)
+    const recto = atraviesaDenso(perfil) || puedeVolar(perfil)
+    const d = (en: UnidadEnMesa) => {
+      const falta = faltaParaObjetivo(en, o, m.terreno)
+      return falta === 0 || recto ? falta : Math.max(falta, porCamino(en))
+    }
     return {
-      // Dentro del alcance del objetivo da lo mismo dónde: ahí prefiere cobertura.
-      costo: en => Math.max(RANGO_OBJETIVO - 1, d(en)) + cobertura(en) * 0.5,
-      falta: en => d(en) - RANGO_OBJETIVO,
+      // Una vez en él, que entre la mayor parte de la unidad: solo esa controla.
+      costo: en => d(en) + (1 - parteEnObjetivo(en, o, m.terreno)) * 3 + cobertura(en) * 0.5,
+      falta: d,
       texto: 'Va hacia un objetivo',
       porque,
     }
@@ -453,8 +460,11 @@ function metaDe(u: UnidadEnMesa, plan: PlanIA, m: Mesa): Meta | null {
     }
   }
 
-  const ordenados = [...m.p.mesa.objetivos].sort((a, b) => distanciaAPunto(u, a.pos) - distanciaAPunto(u, b.pos))
-  const control = (o: ObjetivoMesa) => controlObjetivo(o, m.unidades.filter(enCampo), ocDe)
+  const ordenados = [...m.p.mesa.objetivos].sort(
+    (a, b) =>
+      faltaParaObjetivo(u, a, m.terreno) - faltaParaObjetivo(u, b, m.terreno) || distanciaAPunto(u, a.pos) - distanciaAPunto(u, b.pos)
+  )
+  const control = (o: ObjetivoMesa) => controlObjetivo(o, m.unidades.filter(enCampo), ocDe, m.terreno)
 
   if (rol === 'soporte' && [1, 2, 5].includes(n)) return junto()
   if (rol === 'asalto' && [1, 2, 3].includes(n)) return haciaEnemigo(masCercana(u, enemigos))
@@ -579,7 +589,7 @@ function elegirBlanco(u: UnidadEnMesa, blancos: UnidadEnMesa[], tirada: number, 
     case 1:
       return orden((a, b) => cerca(a, b) || masMinis(a, b))
     case 3: {
-      const encima = blancos.filter(x => m.p.mesa.objetivos.some(o => distanciaAPunto(x, o.pos) <= RANGO_OBJETIVO))
+      const encima = blancos.filter(x => m.p.mesa.objetivos.some(o => enObjetivo(x, o, m.terreno)))
       return orden((a, b) => cerca(a, b) || masMinis(a, b), encima.length > 0 ? encima : blancos)
     }
     case 4: {

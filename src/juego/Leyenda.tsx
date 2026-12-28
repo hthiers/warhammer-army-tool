@@ -72,6 +72,13 @@ export function Leyenda({ unidades, seleccionada, onElegir, onCerrar }: Props) {
         ))}
         {hayPersonajes && <span className={styles.simbolo}>{estrella} Personaje</span>}
       </section>
+      <section className={styles.objetivos}>
+        <h3 className={styles.titulo}>Números en los objetivos</h3>
+        <p>
+          <strong className={styles.ocPropio}>5</strong> – <strong className={styles.ocEnemigo}>10</strong>: el OC que suman
+          tus miniaturas y las de la IA dentro del área. Controla quien tiene más; empatados, nadie. No son puntos de victoria.
+        </p>
+      </section>
     </div>
   )
 }

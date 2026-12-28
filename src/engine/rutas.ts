@@ -1,6 +1,6 @@
 import type { Unidad } from '../types'
 import type { MedidasMesa, Pulgadas, Punto, Terreno, UnidadEnMesa } from '../types/tablero'
-import { distanciaEntrePuntos, puntoEnPoligono } from './geometria'
+import { aSegmento, distanciaEntrePuntos, tocaPoligono } from './geometria'
 
 // ─── Moverse entre terreno denso (13.06) ─────────────────────────────────────
 //
@@ -19,31 +19,10 @@ export const puedeVolar = (p: Unidad | undefined) => tiene(p, /^(volar|vuelo)$/i
 /** Lo que tiene que caber al pasar: la peana, no la ficha entera de una escuadra. */
 export const anchoDePaso = (u: UnidadEnMesa): Pulgadas => (u.miniaturas === 1 ? u.radio : Math.min(u.radio, 1.25))
 
-export function aSegmento(p: Punto, a: Punto, b: Punto): Pulgadas {
-  const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2
-  if (l2 === 0) return distanciaEntrePuntos(p, a)
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2))
-  return distanciaEntrePuntos(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) })
-}
-
-/** ¿Un círculo en ese punto toca el polígono? */
-function toca(c: Punto, radio: Pulgadas, poligono: Punto[]): boolean {
-  // Descarte barato: queda entero a un lado.
-  if (
-    poligono.every(v => v.x < c.x - radio) ||
-    poligono.every(v => v.x > c.x + radio) ||
-    poligono.every(v => v.y < c.y - radio) ||
-    poligono.every(v => v.y > c.y + radio)
-  ) {
-    return false
-  }
-  return puntoEnPoligono(c, poligono) || poligono.some((v, i) => aSegmento(c, v, poligono[(i + 1) % poligono.length]) < radio - 1e-6)
-}
-
 export const elementosDensos = (terreno: Terreno[]): Punto[][] => terreno.flatMap(t => t.densos)
 
 export function chocaConDenso(c: Punto, radio: Pulgadas, densos: Punto[][]): boolean {
-  return densos.some(d => toca(c, radio, d))
+  return densos.some(d => tocaPoligono(c, radio, d))
 }
 
 interface Obstaculos {
@@ -68,13 +47,13 @@ const VECINOS = [-2, -1, 0, 1, 2].flatMap(dx =>
 /** Largo del camino más corto desde un punto rodeando los obstáculos; Infinity si no hay. */
 export function rutasDesde(desde: Punto, radio: Pulgadas, { medidas, densos, otras = [], tope = Infinity }: Obstaculos): Ruta {
   // Si parte encima de algo, eso no lo encierra.
-  const muros = densos.filter(d => !toca(desde, radio, d))
+  const muros = densos.filter(d => !tocaPoligono(desde, radio, d))
   const libre = (p: Punto) =>
     p.x >= 0 &&
     p.y >= 0 &&
     p.x <= medidas.ancho &&
     p.y <= medidas.alto &&
-    !muros.some(d => toca(p, radio, d)) &&
+    !muros.some(d => tocaPoligono(p, radio, d)) &&
     otras.every(o => distanciaEntrePuntos(o.pos, p) >= o.radio + radio)
   const columnas = Math.floor(medidas.ancho / PASO) + 1
   const filas = Math.floor(medidas.alto / PASO) + 1
@@ -137,6 +116,6 @@ export function rutasDesde(desde: Punto, radio: Pulgadas, { medidas, densos, otr
 export function cruza(a: Punto, b: Punto, radio: Pulgadas, poligono: Punto[]): boolean {
   const n = Math.max(1, Math.ceil(distanciaEntrePuntos(a, b) / 0.25))
   return Array.from({ length: n + 1 }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n })).some(p =>
-    toca(p, radio, poligono)
+    tocaPoligono(p, radio, poligono)
   )
 }

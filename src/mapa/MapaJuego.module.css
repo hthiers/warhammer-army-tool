@@ -342,6 +342,16 @@
   fill: var(--text);
 }
 
+.pastilla .ocPropio,
+.pastilla .ocEnemigo {
+  font-weight: 800;
+  fill: #2f6fb5;
+}
+
+.pastilla .ocEnemigo {
+  fill: #b23a3a;
+}
+
 .pastillaFuerte text,
 .pastillaAlerta text {
   fill: var(--bg);

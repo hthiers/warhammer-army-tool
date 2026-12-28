@@ -509,10 +509,11 @@ responden aquí, probando sobre la pantalla real.
   infantería en un área con terreno denso queda oculta a más de 15" si no disparó en este
   turno ni en el anterior; y quien no atraviesa el denso lo rodea (`src/engine/rutas.ts`) o lo
   vuela con 2" menos. La IA lo cumple; al jugador se le avisa sin impedírselo.
-- Escenografía: set «Campos de batalla: Armageddon». Solo está cargado el layout 1-A.
-  Pendiente: corregir sus medidas (centro a 25" de los bordes cortos, no 26") y cargar los demás.
-- Pendiente: los objetivos son el área de terreno completa (14.01 y 14.02). La app todavía mide
-  3" desde un marcador.
+- Escenografía: set «Campos de batalla: Armageddon». El layout 1-A sigue las cotas del
+  diagrama oficial. Pendiente: cargar los demás (hay imagen de 1-B, 1-C y los tres del 2).
+- El objetivo es el área de terreno completa (14.01 y 14.02). Suma el CO de las miniaturas que
+  están en ella, estimadas según cuánto de la ficha queda dentro. Sin terreno cargado, 3"
+  desde el marcador.
 - Falta: aplicar solas las estratagemas del jugador y las demás de la IA.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
   desesperada, agruparse y consolidar.

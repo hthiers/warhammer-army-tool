@@ -108,7 +108,9 @@ export const GUIA_RAPIDA: TemaGuia[] = [
     titulo: 'Objetivos',
     fase: 'final',
     puntos: [
-      'Cada bando suma el CO de sus miniaturas al alcance: controla quien tiene más. Empatados, nadie (14.02).',
+      'El objetivo es toda el área de terreno, no un punto (14.01).',
+      'Cada bando suma el CO de sus miniaturas que están en el área: controla quien tiene más. Empatados, nadie (14.02).',
+      'La app calcula cuántas están dentro según la ficha. Si en la mesa son otras, manda la mesa.',
       'Se revisa al final de cada fase y de cada turno.',
       'Asegurado: sigue siendo tuyo aunque te vayas, hasta que el rival tenga más CO ahí (14.03).',
     ],

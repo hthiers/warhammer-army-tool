@@ -46,15 +46,16 @@ export const FOOTPRINTS: Record<FootprintId, DefFootprint> = {
     vertices: rectangulo(7, 11.5),
   },
   'triangulo-grande': {
-    nombre: 'Triángulo rectángulo grande',
+    nombre: 'Media pieza central',
     cantidad: 2,
     ancho: 8,
     alto: 11.5,
-    // Ángulo recto en el origen. Dos de estos unidos por la hipotenusa forman
-    // un rectángulo de 8" × 11,5" — así van en el objetivo central.
+    // Casi un triángulo: un lado de 8" y el opuesto de 2". Dos de estos unidos por
+    // el corte forman el rectángulo de 10" × 11,5" del objetivo central.
     vertices: [
       { x: 0, y: 0 },
       { x: 8, y: 0 },
+      { x: 2, y: 11.5 },
       { x: 0, y: 11.5 },
     ],
   },

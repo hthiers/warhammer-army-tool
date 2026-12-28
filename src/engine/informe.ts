@@ -85,14 +85,14 @@ export function construirInforme(estado: EstadoTablero): InformeTactico {
   })
 
   const objetivos: ObjetivoInforme[] = estado.objetivos.map(obj => {
-    const control = controlObjetivo(obj, vivas, u => perfiles.get(u.instanciaId)?.stats.OC ?? 0)
+    const control = controlObjetivo(obj, vivas, u => perfiles.get(u.instanciaId)?.stats.OC ?? 0, terreno)
     return {
       id: obj.id,
       pos: obj.pos,
       ocPropio: control.propio,
       ocOponente: control.oponente,
       controlaA: control.controlaA,
-      unidadesEn3: control.unidadesEn3.map(u => u.instanciaId),
+      unidadesEn3: control.dentro.map(u => u.instanciaId),
     }
   })
 

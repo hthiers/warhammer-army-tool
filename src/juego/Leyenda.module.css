@@ -116,3 +116,17 @@
   align-items: center;
   gap: 5px;
 }
+
+.objetivos p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.ocPropio {
+  color: #2f6fb5;
+}
+
+.ocEnemigo {
+  color: #b23a3a;
+}

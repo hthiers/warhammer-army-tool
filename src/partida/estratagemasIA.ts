@@ -3,7 +3,8 @@ import type { ObjetivoMesa, UnidadEnMesa } from '../types/tablero'
 import { ESTRATAGEMAS_UNIVERSALES } from '../data/estratagemasUniversales'
 import { ESTRATAGEMAS } from '../data/necrones/estratagemas'
 import { enCampo } from '../engine/ataque'
-import { RANGO_OBJETIVO, controlObjetivo, distancia, distanciaAPunto } from '../engine/geometria'
+import { terrenoDePiezas } from '../data/tablero/footprints'
+import { controlObjetivo, distancia, enObjetivo } from '../engine/geometria'
 import { heridasMaximas, heridasTotales } from '../engine/heridas'
 import { ocDe } from '../engine/adjuntas'
 import { resolverUnidad } from '../engine/informe'
@@ -66,12 +67,13 @@ export const tieneClave = (u: UnidadEnMesa, clave: string) => resolverUnidad(u)?
 
 
 export function objetivosAlAlcance(p: Partida, u: UnidadEnMesa): ObjetivoMesa[] {
-  return p.mesa.objetivos.filter(o => distanciaAPunto(u, o.pos) <= RANGO_OBJETIVO)
+  const terreno = terrenoDePiezas(p.mesa.piezas)
+  return p.mesa.objetivos.filter(o => enObjetivo(u, o, terreno))
 }
 
 export function enObjetivoSuyo(p: Partida, u: UnidadEnMesa): boolean {
   return objetivosAlAlcance(p, u).some(
-    o => controlObjetivo(o, p.mesa.unidades.filter(enCampo), ocDe).controlaA === u.bando
+    o => controlObjetivo(o, p.mesa.unidades.filter(enCampo), ocDe, terrenoDePiezas(p.mesa.piezas)).controlaA === u.bando
   )
 }
 

@@ -124,9 +124,9 @@ export function espejo(p: Punto): Punto {
 // ─── Layouts definidos ────────────────────────────────────────────────────────
 
 /** Objetivo local del atacante; el del defensor es su rotación de 180°. */
-const LOCAL_ATACANTE: Punto = { x: 18, y: 48 }
+const LOCAL_ATACANTE: Punto = { x: 17.5, y: 48.25 }
 /** Objetivo de expansión del lado del atacante; el otro es su rotación. */
-const EXPANSION_ATACANTE: Punto = { x: 37, y: 41 }
+const EXPANSION_ATACANTE: Punto = { x: 36.5, y: 41.25 }
 
 /** El área del centro es su propio espejo: una sola. */
 function areaEspejo(area: string): string {
@@ -145,33 +145,27 @@ export function expandirPares(pares: PiezaTerreno[]): PiezaTerreno[] {
 
 /**
  * Las 8 piezas del lado del atacante; los espejos los genera `expandirPares`.
- * Anclas ajustadas a mano sobre el tablero y exportadas desde el editor.
  *
- * Verificado contra el diagrama oficial: el par EF/EF′ del objetivo central forma
- * un rectángulo horizontal de 11,5" × 8" centrado en la mesa — 16,25" a cada borde
- * lateral (44 − 11,5, mitad por lado) y 26" arriba y abajo (60 − 8, idem).
- *
- * Densidades y áreas cotejadas con los colores y los íconos de ojo del diagrama: el centro
- * es una sola área, y también cada línea corta con el rectángulo mediano que toca. Los
- * elementos densos se midieron sobre la imagen (±0,5").
- *
- * Pendiente: el diagrama da 25" del centro a cada borde corto (aquí 26"), y deja AB y CD
- * media pulgada más cerca del borde.
+ * Posiciones según las cotas del diagrama oficial, que van desde los bordes de la mesa. El
+ * centro es un rectángulo de 11,5" × 10": a 16,25" de los bordes laterales y a 25" de los
+ * otros. Densidades y áreas, según los colores y los íconos de ojo: el centro es una sola
+ * área, y también cada línea corta con el rectángulo mediano que toca. Los elementos densos
+ * no traen cota: se midieron sobre la imagen (±0,5").
  */
 const PARES_TAKE_HOLD_A: PiezaTerreno[] = [
   // Rectángulos grandes: objetivo local y objetivo de expansión.
-  { id: 'AB', footprint: 'rect-grande', ancla: { x: 14.5, y: 42.5 }, rotacion: 0, densidad: 'denso', densos: [[0.5, 0.4, 6.4, 2.9]], areaId: 'local' },
-  { id: 'CD', footprint: 'rect-grande', ancla: { x: 33, y: 36 }, rotacion: 0, densidad: 'denso', densos: [[0.2, 0.4, 6.2, 4.9], [3.5, 5, 3.1, 6.3]], areaId: 'expansion' },
-  // Triángulo del objetivo central.
-  { id: 'EF', footprint: 'triangulo-grande', ancla: { x: 27.75, y: 26 }, rotacion: 90, densidad: 'denso', densos: [[0.2, 0.2, 3.6, 4.9]], areaId: 'central' },
+  { id: 'AB', footprint: 'rect-grande', ancla: { x: 14, y: 42.5 }, rotacion: 0, densidad: 'denso', densos: [[0.5, 0.4, 6.4, 2.9]], areaId: 'local' },
+  { id: 'CD', footprint: 'rect-grande', ancla: { x: 33, y: 35.5 }, rotacion: 0, densidad: 'denso', densos: [[0.2, 0.4, 6.2, 4.9], [3.5, 5, 3.1, 6.3]], areaId: 'expansion' },
+  // Media pieza del objetivo central.
+  { id: 'EF', footprint: 'triangulo-grande', ancla: { x: 27.75, y: 25 }, rotacion: 90, densidad: 'denso', densos: [[0.2, 0.2, 4.5, 4.9]], areaId: 'central' },
   // Rectángulos medianos de relleno.
-  { id: 'GH', footprint: 'rect-mediano', ancla: { x: 26.9, y: 47 }, rotacion: 0, densidad: 'ligero', areaId: 'relleno-1' },
-  { id: 'IJ', footprint: 'rect-mediano', ancla: { x: 11.9, y: 32.1 }, rotacion: 90, densidad: 'denso', densos: [[0.9, 1.3, 4.2, 1.8]], areaId: 'relleno-2' },
+  { id: 'GH', footprint: 'rect-mediano', ancla: { x: 27, y: 47 }, rotacion: 0, densidad: 'ligero', areaId: 'relleno-1' },
+  { id: 'IJ', footprint: 'rect-mediano', ancla: { x: 12, y: 32 }, rotacion: 90, densidad: 'denso', densos: [[0.9, 1.3, 4.2, 1.8]], areaId: 'relleno-2' },
   // Línea larga, adyacente al footprint de la zona de inserción.
-  { id: 'KL', footprint: 'linea-larga', ancla: { x: 1.9, y: 43.1 }, rotacion: 0, densidad: 'denso', densos: [[3.8, 0.1, 2.5, 2.4]], areaId: 'insercion' },
+  { id: 'KL', footprint: 'linea-larga', ancla: { x: 2, y: 43.5 }, rotacion: 0, densidad: 'denso', densos: [[3.8, 0.1, 2.5, 2.4]], areaId: 'insercion' },
   // Líneas cortas de relleno. OP toca al espejo de IJ y forma área con él.
-  { id: 'MN', footprint: 'linea-corta', ancla: { x: 21, y: 40.4 }, rotacion: 0, densidad: 'denso', areaId: 'relleno-3' },
-  { id: 'OP', footprint: 'linea-corta', ancla: { x: 34.1, y: 28.2 }, rotacion: 0, densidad: 'ligero', areaId: "relleno-2'" },
+  { id: 'MN', footprint: 'linea-corta', ancla: { x: 21, y: 40.5 }, rotacion: 0, densidad: 'denso', areaId: 'relleno-3' },
+  { id: 'OP', footprint: 'linea-corta', ancla: { x: 34, y: 28 }, rotacion: 0, densidad: 'ligero', areaId: "relleno-2'" },
 ]
 
 const TAKE_HOLD_MIRROR_A: LayoutMesa = {
@@ -185,9 +179,8 @@ const TAKE_HOLD_MIRROR_A: LayoutMesa = {
     { rol: 'atacante', poligono: zonaEscalonada('superior', 'izquierda', 20, 12) },
     { rol: 'defensor', poligono: zonaEscalonada('inferior', 'derecha', 20, 12) },
   ],
-  // 5 objetivos: uno al centro exacto y dos pares simétricos a 180°. Solo se
-  // define un miembro de cada par; el otro sale de espejo(). Las posiciones de
-  // los pares se leyeron del diagrama (±1"): ajustables arrastrando en el tablero.
+  // 5 objetivos: uno al centro exacto y dos pares simétricos a 180°. Cada uno es el área de
+  // terreno donde cae su punto (14.01); el punto solo ubica el ícono.
   objetivos: [
     { id: 'central', pos: { x: MESA_ANCHO / 2, y: MESA_ALTO / 2 }, tipo: 'central' },
     { id: 'local-atacante', pos: LOCAL_ATACANTE, tipo: 'local', deRol: 'atacante' },

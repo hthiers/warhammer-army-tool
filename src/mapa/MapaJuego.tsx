@@ -4,7 +4,7 @@ import type { Punto, Rol, UnidadEnMesa } from '../types/tablero'
 import { MESA_ALTO, MESA_ANCHO } from '../types/tablero'
 import type { ObjetivoMesa, PiezaTerreno, ZonaDespliegue } from '../types/tablero'
 import { terrenoDePiezas } from '../data/tablero/footprints'
-import { FUERA_DE_AMENAZA, controlObjetivo, distancia, distanciaEntrePuntos, movimiento } from '../engine/geometria'
+import { FUERA_DE_AMENAZA, areaDeObjetivo, controlObjetivo, distancia, distanciaEntrePuntos, movimiento } from '../engine/geometria'
 import { ocDe } from '../engine/adjuntas'
 import { laVe } from '../engine/ataque'
 import { heridasMaximas, heridasTotales } from '../engine/heridas'
@@ -645,9 +645,15 @@ export function MapaJuego(props: Props) {
             />
           ))}
 
-          {layout.objetivos.map(o => (
-            <circle key={o.id} cx={o.pos.x} cy={o.pos.y} r={3} className={styles.anilloObjetivo} vectorEffect="non-scaling-stroke" />
-          ))}
+          {/* El objetivo es su área de terreno; sin terreno cargado, 3" desde el marcador. */}
+          {layout.objetivos.flatMap(o => {
+            const area = areaDeObjetivo(o, terreno)
+            return area.length > 0
+              ? area.map((p, i) => (
+                  <polygon key={`${o.id}-${i}`} points={pts(p)} className={styles.anilloObjetivo} vectorEffect="non-scaling-stroke" />
+                ))
+              : [<circle key={o.id} cx={o.pos.x} cy={o.pos.y} r={3} className={styles.anilloObjetivo} vectorEffect="non-scaling-stroke" />]
+          })}
 
           {/* Ayudas de arrastre: anillo de movimiento, fantasma y recorrido */}
           {!libre && ayuda && arrastrada && (
@@ -787,7 +793,7 @@ export function MapaJuego(props: Props) {
           {layout.objetivos.map(o => {
             const c = s(o.pos)
             const ctrl = mostrarControl
-              ? controlObjetivo(o, enMesa, ocDe)
+              ? controlObjetivo(o, enMesa, ocDe, terreno)
               : null
             const claseObj =
               ctrl?.controlaA === 'propio'
@@ -798,7 +804,17 @@ export function MapaJuego(props: Props) {
             return (
               <g key={o.id}>
                 {ctrl && (ctrl.propio > 0 || ctrl.oponente > 0) && (
-                  <Pastilla x={c.x} y={c.y + 25} texto={`${ctrl.propio} – ${ctrl.oponente}`} />
+                  <Pastilla
+                    x={c.x}
+                    y={c.y + 25}
+                    texto={`${ctrl.propio} – ${ctrl.oponente}`}
+                    // Azul lo tuyo, rojo lo de la IA, como las fichas.
+                    contenido={
+                      <>
+                        <tspan className={styles.ocPropio}>{ctrl.propio}</tspan> – <tspan className={styles.ocEnemigo}>{ctrl.oponente}</tspan>
+                      </>
+                    }
+                  />
                 )}
                 <circle cx={c.x} cy={c.y} r={11} className={claseObj} />
                 <text x={c.x} y={c.y} className={styles.objetivoIcono}>
@@ -1053,15 +1069,17 @@ function Pastilla(props: {
   fuerte?: boolean
   tenue?: boolean
   alerta?: boolean
+  /** Reemplaza a `texto`, que solo da el ancho. */
+  contenido?: ReactNode
 }) {
-  const { x, y, texto, fuerte, tenue, alerta } = props
+  const { x, y, texto, contenido, fuerte, tenue, alerta } = props
   const ancho = anchoPastilla(texto)
   const clase = alerta ? styles.pastillaAlerta : fuerte ? styles.pastillaFuerte : tenue ? styles.pastillaTenue : styles.pastilla
   return (
     <g className={clase}>
       <rect x={x - ancho / 2} y={y - 12} width={ancho} height={24} rx={12} />
       <text x={x} y={y}>
-        {texto}
+        {contenido ?? texto}
       </text>
     </g>
   )

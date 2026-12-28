@@ -3,10 +3,10 @@ import type { PosturaId } from '../types/misiones'
 import type { Lado, ObjetivoMesa, Pulgadas, Punto, Terreno, UnidadEnMesa } from '../types/tablero'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import {
-  RANGO_OBJETIVO,
   alcanceArma,
   distancia,
   distanciaAPunto,
+  faltaParaObjetivo,
   distanciaEntrePuntos,
   enCobertura,
   lineaDeVisionPuntos,
@@ -226,7 +226,7 @@ export function sugerirUbicaciones(p: Partida, bando: Lado, unidades: UnidadEnMe
       let valorMeta = 0
       if (pesoObjetivo > 0) {
         for (const o of metas) {
-          const falta = Math.max(0, distanciaEntrePuntos(c, o.pos) - u.radio - RANGO_OBJETIVO)
+          const falta = faltaParaObjetivo({ ...u, pos: c }, o, terreno)
           const valor = 1 / (1 + falta / mov) / (1 + (asignadas.get(o.id) ?? 0))
           if (valor > valorMeta) {
             valorMeta = valor
@@ -321,10 +321,10 @@ export function explicarPosicion(p: Partida, u: UnidadEnMesa): ExplicacionPosici
 
   // Los que ya alcanza y, además, el más cercano de los que se disputan.
   const porDistancia = p.mesa.objetivos
-    .map(o => ({ o, d: distanciaAPunto(u, o.pos), nombre: nombreObjetivo(o, o.deRol === rol) }))
+    .map(o => ({ o, d: faltaParaObjetivo(u, o, terreno), nombre: nombreObjetivo(o, o.deRol === rol) }))
     .sort((a, b) => a.d - b.d)
-  for (const x of porDistancia.filter(x => x.d <= RANGO_OBJETIVO)) hechos.push(`al alcance del ${x.nombre}`)
-  const disputado = porDistancia.find(x => x.o.tipo !== 'local' && x.d > RANGO_OBJETIVO)
+  for (const x of porDistancia.filter(x => x.d <= 0)) hechos.push(`en el ${x.nombre}`)
+  const disputado = porDistancia.find(x => x.o.tipo !== 'local' && x.d > 0)
   if (disputado) hechos.push(`a ${pulgadas(disputado.d)} del ${disputado.nombre}`)
 
   if (rolUnidad === 'disparo') {

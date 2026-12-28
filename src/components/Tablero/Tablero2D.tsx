@@ -231,7 +231,7 @@ export function Tablero2D() {
     () =>
       estado.objetivos.map(obj => ({
         obj,
-        control: controlObjetivo(obj, vivas, u => resolverUnidad(u)?.stats.OC ?? 0),
+        control: controlObjetivo(obj, vivas, u => resolverUnidad(u)?.stats.OC ?? 0, terreno),
       })),
     [estado.objetivos, vivas]
   )

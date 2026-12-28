@@ -54,6 +54,27 @@ export function puntoEnPoligono(p: Punto, poligono: Punto[]): boolean {
   return dentro
 }
 
+export function aSegmento(p: Punto, a: Punto, b: Punto): Pulgadas {
+  const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2
+  if (l2 === 0) return distanciaEntrePuntos(p, a)
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2))
+  return distanciaEntrePuntos(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) })
+}
+
+/** ¿Un círculo en ese punto toca el polígono? */
+export function tocaPoligono(c: Punto, radio: Pulgadas, poligono: Punto[]): boolean {
+  // Descarte barato: queda entero a un lado.
+  if (
+    poligono.every(v => v.x < c.x - radio) ||
+    poligono.every(v => v.x > c.x + radio) ||
+    poligono.every(v => v.y < c.y - radio) ||
+    poligono.every(v => v.y > c.y + radio)
+  ) {
+    return false
+  }
+  return puntoEnPoligono(c, poligono) || poligono.some((v, i) => aSegmento(c, v, poligono[(i + 1) % poligono.length]) < radio - 1e-6)
+}
+
 function orientacion(a: Punto, b: Punto, c: Punto): number {
   return (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y)
 }
@@ -150,7 +171,39 @@ export function zonaDe(u: UnidadEnMesa, zonas: ZonaDespliegue[]): Rol | null {
 
 // ─── Objetivos ────────────────────────────────────────────────────────────────
 
-export const RANGO_OBJETIVO: Pulgadas = 3
+/** Alcance de un marcador, en las mesas sin terreno cargado. */
+const RANGO_MARCADOR: Pulgadas = 3
+
+/** El área de terreno que es el objetivo (14.01); vacía si solo hay un marcador. */
+export function areaDeObjetivo(o: ObjetivoMesa, terreno: Terreno[]): Punto[][] {
+  const pieza = terreno.find(t => puntoEnPoligono(o.pos, t.poligono))
+  return pieza ? terreno.filter(t => areaDe(t) === areaDe(pieza)).map(t => t.poligono) : []
+}
+
+/** Pulgadas que le faltan a la unidad para tocar el objetivo; 0 si ya tiene a alguien en él. */
+export function faltaParaObjetivo(u: UnidadEnMesa, o: ObjetivoMesa, terreno: Terreno[]): Pulgadas {
+  const area = areaDeObjetivo(o, terreno)
+  if (area.length === 0) return Math.max(0, distanciaAPunto(u, o.pos) - RANGO_MARCADOR)
+  if (area.some(p => tocaPoligono(u.pos, u.radio, p))) return 0
+  return Math.min(...area.flatMap(p => p.map((v, i) => aSegmento(u.pos, v, p[(i + 1) % p.length])))) - u.radio
+}
+
+export const enObjetivo = (u: UnidadEnMesa, o: ObjetivoMesa, terreno: Terreno[]) => faltaParaObjetivo(u, o, terreno) <= 0
+
+/**
+ * Qué parte de la unidad está en el objetivo, de 0 a 1. Solo cuentan las miniaturas dentro
+ * del área (14.02), y la ficha no dice dónde está cada una: se reparten parejo en ella.
+ */
+export function parteEnObjetivo(u: UnidadEnMesa, o: ObjetivoMesa, terreno: Terreno[]): number {
+  if (!enObjetivo(u, o, terreno)) return 0
+  const area = areaDeObjetivo(o, terreno)
+  if (area.length === 0 || u.miniaturas <= 1) return 1
+  const anillo = (n: number, r: number) =>
+    Array.from({ length: n }, (_, k) => (k * 2 * Math.PI) / n).map(a => ({ x: u.pos.x + Math.cos(a) * r, y: u.pos.y + Math.sin(a) * r }))
+  const puntos = [u.pos, ...anillo(6, u.radio * 0.45), ...anillo(12, u.radio * 0.85)]
+  const dentro = puntos.filter(q => area.some(p => puntoEnPoligono(q, p))).length / puntos.length
+  return Math.max(1, Math.round(dentro * u.miniaturas)) / u.miniaturas
+}
 
 /** Zona de amenaza: a 2" o menos, dos unidades enemigas están trabadas
  *  (rules/01-movimiento.md, 03.04). */
@@ -162,35 +215,37 @@ export interface ControlObjetivo {
   propio: number
   oponente: number
   controlaA: Lado | null
-  unidadesEn3: UnidadEnMesa[]
+  /** Unidades con alguna miniatura en él. */
+  dentro: UnidadEnMesa[]
 }
 
 /**
- * Control de objetivo: suma el OC de las unidades a 3" o menos. Controla el bando
- * con más OC; empate a cero o empate entre bandos deja el objetivo sin control.
+ * Control de objetivo: suma el OC de las miniaturas que están en él. Controla el bando con
+ * más OC; empate a cero o empate entre bandos deja el objetivo sin control. `ocDe` da el de
+ * la unidad completa.
  */
 export function controlObjetivo(
   objetivo: ObjetivoMesa,
   unidades: UnidadEnMesa[],
-  ocDe: (u: UnidadEnMesa) => number
+  ocDe: (u: UnidadEnMesa) => number,
+  terreno: Terreno[]
 ): ControlObjetivo {
-  const enRango = unidades.filter(
-    u => !u.marcas.includes('destruida') && distanciaAPunto(u, objetivo.pos) <= RANGO_OBJETIVO
-  )
+  const dentro = unidades.filter(u => !u.marcas.includes('destruida') && enObjetivo(u, objetivo, terreno))
 
   let propio = 0
   let oponente = 0
-  for (const u of enRango) {
+  for (const u of dentro) {
     // Acobardada: su CO pasa a "-" (rules/03-ronda-y-fases.md, 01.07).
     if (u.marcas.includes('acobardada')) continue
-    if (u.bando === 'propio') propio += ocDe(u)
-    else oponente += ocDe(u)
+    const oc = Math.ceil(ocDe(u) * parteEnObjetivo(u, objetivo, terreno) - 1e-9)
+    if (u.bando === 'propio') propio += oc
+    else oponente += oc
   }
 
   const controlaA: Lado | null =
     propio > oponente ? 'propio' : oponente > propio ? 'oponente' : null
 
-  return { propio, oponente, controlaA, unidadesEn3: enRango }
+  return { propio, oponente, controlaA, dentro }
 }
 
 // ─── Parseo de perfiles ───────────────────────────────────────────────────────
