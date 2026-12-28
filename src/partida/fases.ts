@@ -96,8 +96,9 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
       return si(`Puede cargar: tira 2D6${repite ? ' (puedes repetir la tirada por su Capitán)' : ''} y arrástrala hasta el enemigo.`)
     }
 
+    // Depende del paso en que va la fase: `aptitudCombate`, en combate.ts.
     case 'combate':
-      return trabada ? si('Toca «Combatir» y elige a quién ataca.') : no('No está trabada: no combate.')
+      return no('')
 
     case 'final':
       return no('El turno está por terminar.')

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Fase, Punto, UnidadEnMesa } from '../types/tablero'
-import type { EstadoUnidadFase, Partida } from '../partida/tipos'
+import type { EstadoUnidadFase, Partida, PasoCombate } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
 import { reveladasEn } from '../partida/reducer'
 import { enVigor } from '../partida/estratagemasIA'
 import { GUIA_FASE, MARCA_DE_ACCION, aptitud, estaHecha, estaViva, trabadaCon } from '../partida/fases'
 import { usoDe, vigentesEn } from '../partida/misEstratagemas'
+import { alcanceDeCombate, aptitudCombate, motivoNoMueve, pasoDe, puedeMoverEnCombate, quienActua } from '../partida/combate'
 import type { AccionIA } from '../partida/oponente'
-import { claveIA, decidirIA, eligeCombate, evasivos, nombreDirectiva, planDe, preventivos, tocaIA } from '../partida/oponente'
+import { claveIA, decidirIA, evasivos, nombreDirectiva, planDe, preventivos, tocaIA } from '../partida/oponente'
 import { conSemicompania, conVision, permisosDe, usaDoctrinas } from '../partida/permisos'
 import { DOCTRINAS_COMBATE } from '../data/spacemarines/reglasFaccion'
 import { terrenoDePiezas } from '../data/tablero/footprints'
@@ -57,6 +58,14 @@ const NOMBRE_FASE: Record<Fase, string> = {
   carga: 'Carga',
   combate: 'Combate',
   final: 'Final',
+}
+
+/** Del paso de la fase de combate; el último es solo el cierre. */
+const NOMBRE_PASO: Record<PasoCombate['paso'], string> = {
+  agruparse: 'agruparse',
+  combatir: 'combatir',
+  consolidar: 'consolidar',
+  fin: '',
 }
 
 interface Opcion {
@@ -123,9 +132,9 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
       new Map(
         unidades
           .filter(u => u.bando === 'propio' && estaViva(u))
-          .map(u => [u.instanciaId, aptitud(u, fase, reglas)])
+          .map(u => [u.instanciaId, fase === 'combate' ? aptitudCombate(partida, u) : aptitud(u, fase, reglas)])
       ),
-    [unidades, fase, reglas]
+    [partida, unidades, fase, reglas]
   )
   // ── La IA ──
   const leToca = tocaIA(partida)
@@ -148,8 +157,14 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   }, [claveAccion, idIA])
 
   const combate = fase === 'combate'
+  const { paso } = pasoDe(partida)
+  // La IA no tiene más que mover en este paso: sigue solo.
+  const pasaSola = combate && leToca && decidido && !accionIA && (paso === 'agruparse' || paso === 'consolidar')
+  useEffect(() => {
+    if (pasaSola) despachar({ tipo: 'siguientePaso', sola: true })
+  }, [pasaSola, partida, despachar])
   /** Puedes actuar con tus unidades: en tu turno, o en combate cuando te toca elegir. */
-  const teToca = !actuaIA && (combate ? eligeCombate(partida) === 'propio' : tuTurno)
+  const teToca = !actuaIA && (combate ? quienActua(partida) === 'propio' : tuTurno)
 
   const pendientes = teToca
     ? unidades.filter(u => aptitudes.get(u.instanciaId)?.apta && !estaHecha(estadoFase[u.instanciaId]))
@@ -163,6 +178,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   const arrastrable = (u: UnidadEnMesa): boolean => {
     if (ataque) return false
     if (actuaIA) return ajustando && u.instanciaId === accionIA?.id
+    if (combate) return teToca && u.bando === 'propio' && puedeMoverEnCombate(partida, u)
     if (!tuTurno) return false
     if (u.bando !== 'propio' || hechas.has(u.instanciaId)) return false
     return fase === 'movimiento' || (fase === 'carga' && estadoFase[u.instanciaId]?.accion === 'carga')
@@ -237,6 +253,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     if (accionIA?.id === id) return accionIA.alcance ?? 0
     const u = unidades.find(x => x.instanciaId === id)
     if (!u) return 0
+    if (combate) return alcanceDeCombate(partida, id)
     const e = estadoFase[id]
     if (e?.accion === 'carga') return e.d6 ?? 0
     return movBase(u) + (e?.accion === 'avanza' ? e.d6 ?? 0 : 0)
@@ -266,6 +283,25 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     if (!u) return
     if (accionIA) {
       hechoIA(accionIA, pos)
+      return
+    }
+    if (combate) {
+      const motivo = motivoNoMueve(partida, u, pos)
+      if (motivo) {
+        setAviso(motivo)
+        return
+      }
+      const largo = `${Math.round(distanciaEntrePuntos(u.pos, pos) * 10) / 10}"`.replace('.', ',')
+      setAviso(avisoDeTerreno(u, pos))
+      despachar({
+        tipo: 'moverUnidad',
+        instanciaId: id,
+        pos,
+        estado:
+          paso === 'consolidar'
+            ? { accion: 'consolido', resumen: `Consolidó ${largo}` }
+            : { accion: 'agrupo', resumen: `Se agrupó ${largo}` },
+      })
       return
     }
     const e = estadoFase[id]
@@ -327,6 +363,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
               { etiqueta: 'Pasa', hacer: () => marcar(id, { accion: 'paso', resumen: 'No cargó' }) },
             ]
       case 'combate':
+        if (puedeMoverEnCombate(partida, u)) {
+          const resumen = paso === 'combatir' ? 'No combatió' : paso === 'agruparse' ? 'No se agrupó' : 'No consolidó'
+          return [{ etiqueta: 'No mueve', hacer: () => marcar(id, { accion: 'paso', resumen }) }]
+        }
         return [
           { etiqueta: 'Combatir', hacer: () => atacar(u, 'combate') },
           { etiqueta: 'Pasa', hacer: () => marcar(id, { accion: 'paso', resumen: 'No combatió' }) },
@@ -357,6 +397,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
 
   function siguienteFase() {
     elegir(null)
+    if (combate && paso !== 'fin') {
+      despachar({ tipo: 'siguientePaso' })
+      return
+    }
     // Al terminar tu movimiento la IA puede reaccionar, una sola vez.
     despachar({ tipo: !juego.evento && preventivos(partida) ? 'finMovimiento' : 'siguienteFase' })
   }
@@ -377,6 +421,18 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     tuTurno && fase === 'mando' ? conVision(partida).filter(u => !doctrinaDe?.[u.instanciaId]) : []
   const nombreDoctrina = DOCTRINAS_COMBATE.find(d => d.id === doctrina)?.nombre
   const directiva = tuTurno ? null : nombreDirectiva(plan)
+  const responde = combate && paso === 'consolidar' && pendientes.some(u => !puedeMoverEnCombate(partida, u))
+  /** Hay que combatir con todas las aptas (12.04): mientras quede una, no se sigue. */
+  const debeCombatir = combate && pendientes.length > 0 && (paso === 'combatir' || responde)
+  const guiaCombate = responde
+    ? 'Una unidad tuya quedó trabada al consolidar la IA: le toca combatir ahora.'
+    : paso === 'agruparse'
+      ? 'Agruparse: acerca hasta 3" a las que quieras. Es opcional.'
+      : paso === 'consolidar'
+        ? 'Consolidar: hasta 3" hacia el enemigo o el objetivo cercano. Es opcional.'
+        : paso === 'combatir' && pendientes.length > 0
+          ? GUIA_FASE.combate.tuya
+          : 'El combate terminó.'
   const guia = ataque && atacante
     ? blanco
       ? `Resuelve el ataque de ${nombreDe(atacante)} y ciérralo para seguir.`
@@ -386,10 +442,14 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     : actuaIA
       ? tuTurno
         ? combate
-          ? 'Le toca combatir a una unidad de la IA.'
+          ? paso === 'combatir'
+            ? 'Le toca combatir a una unidad de la IA.'
+            : 'Le toca a la IA.'
           : 'La IA responde con una estratagema.'
         : `Turno de la IA${directiva ? ` · Directiva: ${directiva}` : ''}.`
-      : tuTurno || (combate && pendientes.length > 0)
+      : combate
+        ? guiaCombate
+      : tuTurno
         ? `${GUIA_FASE[fase][pendientes.length > 0 ? 'tuya' : 'vacia']}${tuTurno && nombreDoctrina && fase !== 'final' ? ` ${nombreDoctrina} activa.` : ''}`
         : fase === 'final'
           ? 'Suma los puntos de victoria de la IA en el marcador y pasa el turno.'
@@ -408,7 +468,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             Ronda {juego.ronda} ·{' '}
             <strong className={tuTurno ? styles.turnoPropio : styles.turnoEnemigo}>{tuTurno ? 'Tu turno' : 'Turno IA'}</strong>
           </span>
-          <span className={styles.fase}>{NOMBRE_FASE[fase]}</span>
+          <span className={styles.fase}>{combate && NOMBRE_PASO[paso] ? `Combate: ${NOMBRE_PASO[paso]}` : NOMBRE_FASE[fase]}</span>
         </div>
         <button className={styles.puntos} onClick={() => setMarcador(true)} aria-label="Marcador">
           <span>
@@ -461,9 +521,9 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             Doctrina
           </button>
         )}
-        {actuaIA || (combate && pendientes.length > 0 && !ataque) ? null : !ataque ? (
+        {actuaIA || pasaSola || (debeCombatir && !ataque) ? null : !ataque ? (
           <button className={styles.siguiente} onClick={siguienteFase}>
-            {fase === 'final' ? 'Pasar el turno' : 'Siguiente fase'}
+            {fase === 'final' ? 'Pasar el turno' : combate && paso !== 'fin' ? 'Listo' : 'Siguiente fase'}
           </button>
         ) : (
           !blanco && (
@@ -492,7 +552,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           mostrarZonaToque={false}
           iman
           // Al cargar hay que pegarse; al mover, quedar justo fuera de la amenaza.
-          distanciaIman={fase === 'carga' ? 1 : FUERA_DE_AMENAZA}
+          distanciaIman={combate ? 0 : fase === 'carga' ? 1 : FUERA_DE_AMENAZA}
           ajusteFino
           radioToquePx={radioToquePx}
           seleccionada={ataque?.atacanteId ?? accionIA?.id ?? seleccionada}

@@ -1,3 +1,4 @@
+import { anotarCombate, pasoDe, quienActua, siguientePaso } from './combate'
 import type { EstadoTablero, Fase, Lado, MarcaEstado, Punto, UnidadEnMesa } from '../types/tablero'
 import { distanciaEntrePuntos } from '../engine/geometria'
 import { MESA_ESTANDAR } from '../types/tablero'
@@ -56,6 +57,8 @@ export type AccionPartida =
   | { tipo: 'terminarAtaque' }
   | { tipo: 'comenzarJuego' }
   | { tipo: 'siguienteFase' }
+  /** Pasa al siguiente paso de la fase de combate. `sola`: la IA no tenía nada que mover. */
+  | { tipo: 'siguientePaso'; sola?: boolean }
   | { tipo: 'sumarPuntos'; lado: Lado; pv?: number; pm?: number }
   | { tipo: 'fijarPlanOponente'; plan: unknown | null; paso?: number }
   /** Una acción de la IA ya hecha en la mesa: un solo paso de deshacer. */
@@ -155,7 +158,9 @@ function pmBasicos(pm: Record<Lado, number>): Record<Lado, number> {
 function avanzarFase(p: Partida): Partida {
   const i = FASES.indexOf(p.juego.fase)
   if (i < FASES.length - 1) {
-    return { ...p, juego: { ...p.juego, fase: FASES[i + 1], estadoFase: {}, ataque: null, reanimadas: [], evento: null } }
+    const fase = FASES[i + 1]
+    const q: Partida = { ...p, juego: { ...p.juego, fase, estadoFase: {}, ataque: null, reanimadas: [], evento: null, combate: null } }
+    return fase === 'combate' ? siguientePaso(q) : q
   }
   const turnoDe: Lado = p.juego.turnoDe === 'propio' ? 'oponente' : 'propio'
   const ronda = turnoDe === primerTurno(p) ? p.juego.ronda + 1 : p.juego.ronda
@@ -257,8 +262,8 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
       }
     case 'colocarUnidades':
       return { ...p, mesa: { ...p.mesa, unidades: a.unidades } }
-    case 'moverUnidad':
-      return {
+    case 'moverUnidad': {
+      const movida: Partida = {
         ...p,
         mesa: {
           ...p.mesa,
@@ -272,6 +277,9 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
             }
           : p.juego,
       }
+      if (!a.estado || p.juego.fase !== 'combate') return movida
+      return anotarCombate(p, { ...movida, juego: { ...movida.juego, estadoFase: p.juego.estadoFase } }, a.instanciaId, a.estado)
+    }
     case 'actualizarUnidad':
       return {
         ...p,
@@ -280,8 +288,8 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
           unidades: p.mesa.unidades.map(u => (u.instanciaId === a.unidad.instanciaId ? a.unidad : u)),
         },
       }
-    case 'marcarEnFase':
-      return {
+    case 'marcarEnFase': {
+      const marcada: Partida = {
         ...p,
         mesa:
           a.marca || a.quitar
@@ -300,6 +308,9 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
           }),
         },
       }
+      if (p.juego.fase !== 'combate') return marcada
+      return anotarCombate(p, { ...marcada, juego: { ...marcada.juego, estadoFase: p.juego.estadoFase } }, a.instanciaId, a.estado)
+    }
     case 'iniciarAtaque':
       return {
         ...p,
@@ -350,6 +361,10 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
     }
     case 'siguienteFase':
       return avanzarFase(p)
+    case 'siguientePaso':
+      // Si llega repetido, no se salta el paso que viene.
+      if (a.sola && (pasoDe(p).paso === 'combatir' || quienActua(p) !== 'oponente')) return p
+      return siguientePaso(p)
     case 'sumarPuntos':
       return {
         ...p,
@@ -375,7 +390,12 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
         ? aplicar(conCambios, { tipo: 'moverUnidad', instanciaId: a.instanciaId, pos: a.pos, estado: a.estado })
         : conCambios
       const { instanciaId, estado, marca, quitar } = a
-      const marcada = gastar(aplicar(movida, { tipo: 'marcarEnFase', instanciaId, estado, marca, quitar }), a.estratagema)
+      // En combate, moverse ya dejó anotada la acción.
+      const anotada = a.pos && p.juego.fase === 'combate'
+      const marcada = gastar(
+        anotada ? movida : aplicar(movida, { tipo: 'marcarEnFase', instanciaId, estado, marca, quitar }),
+        a.estratagema
+      )
       const lista: Partida = {
         ...marcada,
         juego: { ...marcada.juego, evento: null, unicas: [...(marcada.juego.unicas ?? []), ...(a.unicas ?? [])] },
@@ -452,7 +472,8 @@ export function reducir(estado: EstadoPartida, a: AccionEstado): EstadoPartida {
         bitacora: [...aplicada.bitacora, ...entradasDe(p, aplicada, a)],
         actualizada: new Date().toISOString(),
       }
-      if (SIN_HISTORIAL.has(a.tipo)) return { ...estado, partida: siguiente }
+      // Si deshacer volviera justo antes de un paso que la IA da sola, lo daría de nuevo.
+      if (SIN_HISTORIAL.has(a.tipo) || (a.tipo === 'siguientePaso' && a.sola)) return { ...estado, partida: siguiente }
       return { partida: siguiente, historial: [...estado.historial, p].slice(-LIMITE_HISTORIAL) }
     }
   }

@@ -36,8 +36,10 @@ export function entradasDe(antes: Partida, despues: Partida, a: AccionPartida): 
       return a.estado && estaHecha(a.estado) ? de(a.instanciaId, a.estado.resumen) : []
     case 'resolverAtaque':
     case 'terminarAtaque': {
-      const id = antes.juego.ataque?.atacanteId
-      return id && !despues.juego.ataque ? de(id, despues.juego.estadoFase[id]?.resumen) : []
+      const ataque = antes.juego.ataque
+      if (!ataque || despues.juego.ataque) return []
+      const partes = [...ataque.resumenes, ...(a.tipo === 'resolverAtaque' ? [a.resumen] : [])]
+      return partes.length > 0 ? de(ataque.atacanteId, `${ataque.modo === 'disparo' ? 'Disparó' : 'Combatió'} · ${partes.join(' · ')}`) : []
     }
     case 'reanimarIA': {
       const u = unidad(a.unidad.instanciaId)

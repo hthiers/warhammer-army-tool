@@ -514,9 +514,12 @@ responden aquí, probando sobre la pantalla real.
 - El objetivo es el área de terreno completa (14.01 y 14.02). Suma el CO de las miniaturas que
   están en ella, estimadas según cuánto de la ficha queda dentro. Sin terreno cargado, 3"
   desde el marcador.
+- La fase de combate va por pasos (`src/partida/combate.ts`): agruparse, combatir y consolidar,
+  con combate a la carrera y la respuesta de quien queda trabado por una consolidación. Lo que
+  la regla exige a cada miniatura se le pide a la ficha completa.
 - Falta: aplicar solas las estratagemas del jugador y las demás de la IA.
 - No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
-  desesperada, agruparse y consolidar.
+  desesperada.
 
 **Hecho cuando:** una partida completa de 5 rondas se juega sin salir de Jugar. Con
 eso se borra `?clasico`.

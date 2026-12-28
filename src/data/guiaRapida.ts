@@ -69,10 +69,12 @@ export const GUIA_RAPIDA: TemaGuia[] = [
     titulo: 'Fase de combate',
     fase: 'combate',
     puntos: [
-      'Agruparse: antes de combatir, hasta 3" hacia el enemigo, para quedar trabada (12.03). Primero mueve quien tiene el turno.',
+      'Agruparse: antes de combatir, hasta 3" hacia el enemigo, para quedar trabada (12.03). Sirve si está trabada o cargó. Primero mueve quien tiene el turno.',
       'Orden: primero las que cargaron; después se alternan (12.04).',
       'Cada miniatura ataca con un arma de combate, a enemigos con los que está trabada.',
-      'Consolidar: después de combatir, hasta 3" hacia el enemigo.',
+      'Combate a la carrera: si ya no está trabada, puede acercarse hasta 3" a un enemigo y atacar (12.06).',
+      'Consolidar: después de los combates, hasta 3". Trabada, sigue hacia ese enemigo; si no, hacia uno a 3" o menos; y si no hay, hacia un objetivo a 3" o menos (12.08).',
+      'Si al consolidar trabas a quien no ha combatido, esa unidad te responde enseguida.',
     ],
   },
   {

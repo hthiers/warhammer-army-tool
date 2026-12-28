@@ -271,5 +271,18 @@ Siempre que una unidad **se elija para combatir**, elige un **tipo de combate** 
 
 > **Combates a la carrera:** Cuando una unidad hace un **combate a la carrera**, sus miniaturas pueden mover de modo que unidades enemigas que **no estaban trabadas** pasen a estarlo. Dichas unidades enemigas son **aptas para combatir** en esta fase (e incluso pueden hacerlo ahora si son unidades **Combatir primero**).
 
-### Consolidar
-Después de combatir, cada unidad puede hacer un **movimiento de consolidación** de hasta 3", moviendo cada miniatura más cerca del enemigo.
+### Consolidar (12.07)
+Cuando terminan todos los combates, ambos jugadores hacen **movimientos de consolidar** con las unidades aptas que quieran. Primero mueve todo el jugador cuyo turno está en curso y después su oponente.
+
+#### Movimiento de consolidar (12.08)
+- **Distancia máxima:** 3"
+- **Apta:** Es la fase de combate y la unidad era **apta para combatir** en esta fase.
+- **Antes de mover:** El modo depende de la situación:
+  - **Consolidación continuada:** si está **trabada**, con todas las unidades enemigas que la traban.
+  - **Consolidar y trabarse:** si no, pero está a 3" o menos de alguna unidad enemiga; elige 1 o más de ellas.
+  - **Consolidar hacia el objetivo:** si no, pero está a 3" o menos de algún objetivo; elige 1.
+- **Al mover:** Cada miniatura que mueva termina más cerca de la unidad enemiga elegida más cercana (y trabada, si es posible), o dentro del alcance del objetivo elegido. En los dos primeros modos se acercan al enemigo; en consolidación continuada, las que están en contacto peana con peana no mueven.
+- **Después de mover:**
+  - **Continuada:** quien empezó trabada con una unidad enemiga sigue trabada con ella.
+  - **Trabarse:** queda trabada con todas las elegidas. Las enemigas trabadas con ella que no hayan combatido en la fase **combaten enseguida**, de una en una.
+  - **Objetivo:** la unidad queda dentro del alcance del objetivo elegido.

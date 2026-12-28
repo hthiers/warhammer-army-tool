@@ -82,6 +82,8 @@ export interface EstadoUnidadFase {
     | 'carga'
     | 'cargo'
     | 'combatio'
+    | 'agrupo'
+    | 'consolido'
     /** Eligió no actuar, o resolvió algo que no deja otra huella. */
     | 'paso'
   /** Resultado del dado de avanzar (1D6) o de carga (2D6), si lo hubo. */
@@ -102,6 +104,21 @@ export interface AtaqueEnCurso {
   resumenes: string[]
   /** Unidades atacadas, para las reacciones de la IA. */
   blancos?: string[]
+}
+
+/** En qué va la fase de combate (sección 12). La maneja `combate.ts`. */
+export interface PasoCombate {
+  paso: 'agruparse' | 'combatir' | 'consolidar' | 'fin'
+  /** Quién mueve, al agruparse y al consolidar. */
+  lado: Lado
+  /** Aptas para combatir en la fase, aunque después dejen de estar trabadas. */
+  aptas: string[]
+  /** Ya elegidas para combatir en la fase. */
+  combatieron: string[]
+  /** Se agrupó para combatir a la carrera y le falta atacar. */
+  aLaCarrera?: string
+  /** Trabadas por una consolidación, sin haber combatido: responden enseguida. */
+  replica: string[]
 }
 
 export interface EstratagemaUsada {
@@ -166,6 +183,7 @@ export interface Partida {
     /** Turno de la batalla en que cada unidad disparó por última vez, para saber si está oculta. */
     ultimoDisparo?: Record<string, number>
     evento?: EventoJuego | null
+    combate?: PasoCombate | null
     /** Doctrina de Combate activa, y las ya elegidas en la batalla. */
     doctrina?: DoctrinaId | null
     doctrinasUsadas?: DoctrinaId[]

@@ -1,5 +1,5 @@
 import type { RolIA } from '../types'
-import type { Fase, Lado, MarcaEstado, ObjetivoMesa, Pulgadas, Punto, Terreno, UnidadEnMesa } from '../types/tablero'
+import type { Fase, MarcaEstado, ObjetivoMesa, Pulgadas, Punto, Terreno, UnidadEnMesa } from '../types/tablero'
 import { DIRECTIVAS_MOVIMIENTO, PRIORIDADES_BLANCO } from '../data/ia/necrones'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import type { Contexto, ModoAtaque } from '../engine/ataque'
@@ -42,6 +42,7 @@ import {
   tieneClave,
   tirarReanimacion,
 } from './estratagemasIA'
+import { alcanceDeCombate, modoConsolidar, motivoNoMueve, pasoDe, puedeCombatir, puedeMoverEnCombate, quienActua } from './combate'
 import { aMitadDeEfectivos, aptitud, estaHecha } from './fases'
 import { permisosDe } from './permisos'
 import { reveladasEn } from './reducer'
@@ -102,40 +103,23 @@ const rolDe = (u: UnidadEnMesa): RolIA => {
   return p ? rolDeUnidad(p) : 'linea'
 }
 
+function claveCombate(p: Partida) {
+  if (p.juego.fase !== 'combate') return []
+  const c = pasoDe(p)
+  return [c.paso, c.lado, c.combatieron.length, c.replica.length, c.aLaCarrera ?? '']
+}
+
 /** Cambia cada vez que alguien actúa: indica que hay que decidir de nuevo. */
 export function claveIA(p: Partida): string {
   const { ronda, turnoDe, fase, estadoFase } = p.juego
-  return [ronda, turnoDe, fase, Object.values(estadoFase).filter(estaHecha).length, p.juego.reanimadas?.length ?? 0, p.juego.evento?.tipo ?? ''].join('-')
-}
-
-// ─── Orden de combate (12.04) ────────────────────────────────────────────────
-
-function puedeCombatir(u: UnidadEnMesa, p: Partida): boolean {
-  return enCampo(u) && !estaHecha(p.juego.estadoFase[u.instanciaId]) && trabadaCon(u, p.mesa.unidades).length > 0
-}
-
-/** A quién le toca elegir unidad para combatir: primero las que cargaron, que son del
- *  jugador activo; después se alternan. Tras las cargas sigue el rival; sin cargas, parte
- *  el activo. */
-export function eligeCombate(p: Partida): Lado | null {
-  const activo = p.juego.turnoDe
-  const otro: Lado = activo === 'propio' ? 'oponente' : 'propio'
-  const aptas = p.mesa.unidades.filter(u => puedeCombatir(u, p))
-  const hay = (l: Lado) => aptas.some(u => u.bando === l)
-  if (!hay(activo)) return hay(otro) ? otro : null
-  if (!hay(otro) || aptas.some(u => u.bando === activo && u.marcas.includes('ha_cargado'))) return activo
-  // `estadoFase` conserva el orden en que combatieron.
-  const ultimoId = Object.keys(p.juego.estadoFase).pop()
-  const ultima = p.mesa.unidades.find(u => u.instanciaId === ultimoId)
-  return ultima?.bando === activo ? otro : activo
+  return [ronda, turnoDe, fase, Object.values(estadoFase).filter(estaHecha).length, p.juego.reanimadas?.length ?? 0, p.juego.evento?.tipo ?? '', ...claveCombate(p)].join('-')
 }
 
 /** ¿Le toca actuar a la IA? */
 export function tocaIA(p: Partida): boolean {
   if (p.juego.ataque) return false
   if (p.juego.fase === 'combate') {
-    const elige = eligeCombate(p)
-    return elige === 'oponente' || !!contraofensiva(p) || (elige === null && !!(servidumbre(p) || orbe(p)))
+    return quienActua(p) === 'oponente' || !!contraofensiva(p) || (pasoDe(p).paso === 'fin' && !!(servidumbre(p) || orbe(p)))
   }
   return p.juego.turnoDe === 'oponente' || !!reaccionDeDisparo(p) || !!drenaje(p)
 }
@@ -159,13 +143,13 @@ function primerUso(p: Partida, id: Parameters<typeof puedeUsar>[1], lista: Unida
 
 /** Te queda otra unidad que cargó: se adelanta con una suya. Sin eso ya le toca igual. */
 function contraofensiva(p: Partida): Uso | null {
-  if (p.juego.turnoDe !== 'propio' || p.juego.fase !== 'combate') return null
+  if (p.juego.turnoDe !== 'propio' || p.juego.fase !== 'combate' || pasoDe(p).paso !== 'combatir' || pasoDe(p).aLaCarrera) return null
   const ultimoId = Object.keys(p.juego.estadoFase).pop()
   if (p.mesa.unidades.find(u => u.instanciaId === ultimoId)?.bando !== 'propio') return null
   const aptas = p.mesa.unidades.filter(u => puedeCombatir(u, p))
   if (!aptas.some(u => u.bando === 'propio' && u.marcas.includes('ha_cargado'))) return null
   const suyas = aptas
-    .filter(u => u.bando === 'oponente' && ['asalto', 'linea', 'mando'].includes(rolDe(u)))
+    .filter(u => u.bando === 'oponente' && trabadaCon(u, p.mesa.unidades).length > 0 && ['asalto', 'linea', 'mando'].includes(rolDe(u)))
     .sort((a, b) => ORDEN.indexOf(rolDe(a)) - ORDEN.indexOf(rolDe(b)))
   return primerUso(p, 'contraofensiva', suyas)
 }
@@ -702,6 +686,74 @@ function cargar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
       }
 }
 
+// ─── Agruparse y consolidar ──────────────────────────────────────────────────
+
+/** El mejor lugar donde terminar, o null si moverse no le sirve de nada. */
+function acomodar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
+  const { p } = m
+  const { paso, combatieron } = pasoDe(p)
+  const consolida = paso === 'consolidar'
+  const modo = consolida ? modoConsolidar(p, u) : null
+  const antes = trabadaCon(u, m.unidades)
+  const alcance = alcanceDeCombate(p, u.instanciaId)
+  const enemigos = m.unidades.filter(e => e.bando !== u.bando && enCampo(e) && distancia(u, e) <= alcance + 2)
+  const enObj = (en: UnidadEnMesa) => Math.max(0, ...p.mesa.objetivos.map(o => parteEnObjetivo(en, o, m.terreno)))
+  const separacion = (en: UnidadEnMesa) => Math.min(...enemigos.map(e => distancia(en, e)))
+
+  // En rejilla alrededor, y pegada a cada enemigo cercano.
+  const angulos = Array.from({ length: 24 }, (_, k) => (k * Math.PI) / 12)
+  const candidatos = [
+    ...angulos.flatMap(a =>
+      Array.from({ length: alcance * 2 }, (_, k) => (k + 1) / 2).map(r => ({ x: u.pos.x + Math.cos(a) * r, y: u.pos.y + Math.sin(a) * r }))
+    ),
+    ...enemigos.flatMap(e => {
+      const d = distanciaEntrePuntos(u.pos, e.pos)
+      const avance = Math.min(alcance, distancia(u, e) - 0.05)
+      return avance > 0 ? [{ x: u.pos.x + ((e.pos.x - u.pos.x) * avance) / d, y: u.pos.y + ((e.pos.y - u.pos.y) * avance) / d }] : []
+    }),
+  ]
+  const ruta = rutaDe(u, m, alcance)
+  const costo = (en: UnidadEnMesa) => (consolida ? -enObj(en) * 4 : 0) + (modo === 'objetivo' ? 0 : separacion(en))
+  const mejor = candidatos
+    .filter(pos => motivoNoMueve(p, u, pos) === null && cabe(u, pos, m) && ruta(pos) <= alcance + 0.01)
+    .map(pos => ({ pos, en: { ...u, pos } }))
+    .filter(({ en }) => {
+      // No se mete con otros por gusto: solo la de asalto busca a quien no ha combatido.
+      const nuevos = trabadaCon(en, m.unidades).filter(e => !antes.includes(e))
+      if (antes.length > 0) return nuevos.length === 0
+      return modo !== 'trabarse' || rolDe(u) === 'asalto' || nuevos.every(e => combatieron.includes(e.instanciaId))
+    })
+    .sort((a, b) => costo(a.en) - costo(b.en) || ruta(a.pos) - ruta(b.pos))[0]
+  if (!mejor) return null
+
+  const gana = enObj(mejor.en) - enObj(u)
+  const cierra = antes.length > 0 && separacion(u) > 1 && separacion(mejor.en) <= separacion(u) - 0.5
+  if (antes.length > 0 && !cierra && !(consolida && gana >= 0.15)) return null
+  if (modo === 'objetivo' && gana <= 0) return null
+
+  const cercano = enemigos.length > 0 ? nombre(enemigos.reduce((a, b) => (distancia(mejor.en, b) < distancia(mejor.en, a) ? b : a))) : ''
+  const verbo = consolida ? 'Consolida' : 'Se agrupa'
+  const d = coma(distanciaEntrePuntos(u.pos, mejor.pos))
+  return {
+    id: u.instanciaId,
+    tipo: 'mover',
+    texto: modo === 'objetivo' || (consolida && gana > 0) ? `${verbo} hacia el objetivo` : `${verbo} contra ${cercano}`,
+    porque:
+      (modo === 'objetivo'
+        ? 'No tiene enemigos a 3" y hay un objetivo a su alcance: mete en él a todas las miniaturas que puede.'
+        : consolida && gana > 0
+          ? 'Sin soltar a quien la traba, mete más miniaturas en el objetivo.'
+          : antes.length > 0
+            ? 'Se acerca para que alcancen a pelear más miniaturas.'
+            : paso === 'combatir'
+              ? 'Combate a la carrera: ya no estaba trabada, así que primero se acerca y después ataca.'
+              : 'Se acerca hasta quedar trabada.') + rodeo(u, mejor.pos, m),
+    hasta: mejor.pos,
+    alcance,
+    estado: consolida ? { accion: 'consolido', resumen: `Consolidó ${d}"` } : { accion: 'agrupo', resumen: `Se agrupó ${d}"` },
+  }
+}
+
 // ─── Decidir ─────────────────────────────────────────────────────────────────
 
 /** Decide la siguiente acción de la IA en la fase actual. Tira los dados que hagan
@@ -729,6 +781,8 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
     .filter(u => u.bando === 'oponente' && enCampo(u) && !estaHecha(estadoFase[u.instanciaId]))
     .sort((a, b) => ORDEN.indexOf(rolDe(a)) - ORDEN.indexOf(rolDe(b)))
   const aptas = pendientes.filter(u => aptitud(u, fase as Fase, ctx).apta)
+  // Aparte: responder a una consolidación también le toca a una que ya actuó.
+  const pendientesDeCombate = fase === 'combate' ? unidades.filter(u => u.bando === 'oponente' && puedeCombatir(u, p)) : []
 
   // En tu turno solo reacciona, salvo en combate, donde además se alternan.
   if (turnoDe === 'propio' && fase !== 'combate') {
@@ -795,10 +849,20 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
       }
       break
     case 'combate': {
+      const { paso } = pasoDe(p)
+      const responde = pendientesDeCombate.length > 0
+      if (paso === 'agruparse' || (paso === 'consolidar' && !responde)) {
+        if (quienActua(p) !== 'oponente') break
+        for (const u of pendientes.filter(x => puedeMoverEnCombate(p, x))) {
+          plan.accion = acomodar(u, m)
+          if (plan.accion) break
+        }
+        break
+      }
       // Primero las que cargaron este turno; después, la que más aguanta.
       const cargo = (u: UnidadEnMesa) => (turnoDe === 'oponente' && u.marcas.includes('ha_cargado') ? 0 : 1)
       const contra = contraofensiva(p)
-      const u = contra?.u ?? pendientes.filter(x => puedeCombatir(x, p)).sort((a, b) => cargo(a) - cargo(b))[0]
+      const u = contra?.u ?? pendientesDeCombate.sort((a, b) => cargo(a) - cargo(b))[0]
       if (!u) {
         const s = servidumbre(p)
         const o = orbe(p)
@@ -806,7 +870,18 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
         else if (o) plan.accion = accionReanimar(p, o, undefined, true)
         break
       }
-      const blanco = elegirBlanco(u, trabadaCon(u, unidades), 4, m)
+      const trabas = trabadaCon(u, unidades)
+      if (trabas.length === 0) {
+        plan.accion = acomodar(u, m) ?? {
+          id: u.instanciaId,
+          tipo: 'quieta',
+          texto: 'No alcanza a combatir',
+          porque: 'Ya no está trabada y no tiene cómo llegar a otro enemigo.',
+          estado: { accion: 'paso', resumen: 'No alcanzó a combatir' },
+        }
+        break
+      }
+      const blanco = elegirBlanco(u, trabas, 4, m)
       plan.accion = {
         id: u.instanciaId,
         tipo: 'atacar',
@@ -816,7 +891,9 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
         estratagema: contra?.estratagema,
         porque: contra
           ? 'Te queda otra unidad que cargó, así que se adelanta con Contraofensiva antes de recibir más golpes.'
-          : `Está trabada${cargo(u) === 0 ? ' y cargó, así que combate primero' : ''}. Entre quienes la traban, ataca a la más debilitada.`,
+          : responde && paso === 'consolidar'
+            ? 'La trabaste al consolidar y no había combatido: responde ahora.'
+            : `Está trabada${cargo(u) === 0 ? ' y cargó, así que combate primero' : ''}. Entre quienes la traban, ataca a la más debilitada.`,
         estado: { accion: 'combatio' },
       }
       break
