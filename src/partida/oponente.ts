@@ -3,7 +3,7 @@ import type { Fase, MarcaEstado, ObjetivoMesa, Pulgadas, Punto, Terreno, UnidadE
 import { DIRECTIVAS_MOVIMIENTO, PRIORIDADES_BLANCO } from '../data/ia/necrones'
 import { terrenoDePiezas } from '../data/tablero/footprints'
 import type { Contexto, ModoAtaque } from '../engine/ataque'
-import { armasDe, blancosDe, calcular, enCampo, laVe, motivoNoArma, seRefugia, trabadaCon, usosPorDefecto } from '../engine/ataque'
+import { armasDe, blancosDe, calcular, conPerdidas, danoPorRiesgo, enCampo, laVe, motivoNoArma, seRefugia, tirarRiesgo, trabadaCon, usosPorDefecto } from '../engine/ataque'
 import {
   FUERA_DE_AMENAZA,
   aSegmento,
@@ -46,6 +46,7 @@ import { alcanceDeCombate, modoConsolidar, motivoNoMueve, pasoDe, puedeCombatir,
 import { aMitadDeEfectivos, aptitud, estaHecha } from './fases'
 import { permisosDe } from './permisos'
 import { reveladasEn } from './reducer'
+import { llegaRapido, puedeLlegar, reservasDe, sugerirInsercion } from './reservas'
 import { rolDeUnidad } from './sugerencia'
 import type { EstadoUnidadFase, EstratagemaUsada, Partida } from './tipos'
 import { zonaDe } from './zonas'
@@ -61,7 +62,7 @@ import { zonaDe } from './zonas'
 
 export interface AccionIA {
   id: string
-  tipo: 'liderazgo' | 'mover' | 'quieta' | 'cargar' | 'atacar' | 'reanimar'
+  tipo: 'liderazgo' | 'mover' | 'llegar' | 'quieta' | 'cargar' | 'atacar' | 'reanimar'
   texto: string
   porque: string
   /** Destino, si mueve. */
@@ -78,6 +79,8 @@ export interface AccionIA {
   estratagema?: EstratagemaUsada
   /** Dispara con disparos repentinos (15.09). */
   repentino?: boolean
+  /** Unidades que cambiaron por heridas. */
+  cambios?: UnidadEnMesa[]
   /** Cómo queda tras reanimar. */
   unidad?: UnidadEnMesa
 }
@@ -325,8 +328,8 @@ function rodeo(u: UnidadEnMesa, c: Punto, m: Mesa): string {
 }
 
 /** La posición alcanzable con menor `costo`. Prueba de media en media pulgada. */
-function mejorPosicion(u: UnidadEnMesa, alcance: Pulgadas, m: Mesa, costo: (en: UnidadEnMesa) => number): Punto {
-  const ruta = rutaDe(u, m, alcance)
+function mejorPosicion(u: UnidadEnMesa, alcance: Pulgadas, m: Mesa, costo: (en: UnidadEnMesa) => number, sobreEnemigos = false): Punto {
+  const ruta = rutaDe(u, sobreEnemigos ? { ...m, unidades: m.unidades.filter(x => x.bando === u.bando) } : m, alcance)
   let mejor = { pos: u.pos, costo: trabadaCon(u, m.unidades).length > 0 ? Infinity : costo(u) }
   for (let r = 0.5; r <= alcance + 1e-6; r += 0.5) {
     for (let k = 0; k < 36; k++) {
@@ -492,6 +495,62 @@ function replegarse(u: UnidadEnMesa, m: Mesa, porque: string): Meta | null {
 
 const ORDEN: RolIA[] = ['asalto', 'linea', 'disparo', 'mando', 'soporte']
 
+/** Huida desesperada (09.07): pasa por encima de enemigos, con una tirada de riesgo por
+ *  miniatura. Null si no hay dónde terminar o si arriesga la mitad de lo que le queda. */
+function huir(u: UnidadEnMesa, mov: Pulgadas, m: Mesa, meta: Meta | null): AccionIA | null {
+  const perfil = resolverUnidad(u)
+  if (!perfil || !meta) return null
+  const porFallo = danoPorRiesgo(u)
+  if ((u.miniaturas / 3) * porFallo * 2 > heridasTotales(u, perfil.stats.HER)) return null
+  const hasta = mejorPosicion(u, mov, m, meta.costo, true)
+  if (hasta === u.pos) return null
+
+  const acobardada = u.marcas.includes('acobardada')
+  const fallos = tirarRiesgo(u.miniaturas)
+  const queda = conPerdidas(u, perfil.stats.HER, fallos * porFallo)
+  const perdidas = heridasTotales(u, perfil.stats.HER) - heridasTotales(queda, perfil.stats.HER)
+  const pierde =
+    fallos === 0
+      ? 'supera las tiradas de riesgo'
+      : `falla ${fallos} ${fallos === 1 ? 'tirada' : 'tiradas'} de riesgo y pierde ${perdidas} ${perdidas === 1 ? 'herida' : 'heridas'}`
+  const porque = `${acobardada ? 'Está trabada y acobardada: solo puede salir así.' : 'No tiene por dónde retroceder sin pasar por encima.'} Tira 1D6 por miniatura: con 1-2 sufre ${porFallo === 1 ? '1 herida mortal' : '3 heridas mortales'}. Este turno no dispara ni carga.`
+  if (!enCampo(queda)) {
+    return { id: u.instanciaId, tipo: 'quieta', texto: `Huida desesperada: ${pierde}. Es eliminada`, porque, cambios: [queda], estado: { accion: 'paso', resumen: 'Huyó y fue eliminada' } }
+  }
+  // Tras huir, si no estaba acobardada, hace la tirada.
+  const total = acobardada ? 0 : d6() + d6()
+  const cae = !acobardada && total < parseInt(perfil.stats.LID, 10)
+  const tirada = acobardada ? '' : ` Después saca ${total} en su acobardamiento${cae ? ' y queda acobardada' : ' y lo supera'}.`
+  return {
+    id: u.instanciaId,
+    tipo: 'mover',
+    texto: `Huida desesperada: ${pierde}`,
+    porque: porque + tirada,
+    hasta,
+    alcance: mov,
+    cambios: [cae ? { ...queda, marcas: [...queda.marcas, 'acobardada'] } : queda],
+    estado: { accion: 'retrocedio', resumen: `Huyó: ${pierde}${cae ? '. Quedó acobardada' : ''}` },
+    marca: 'retrocedida',
+  }
+}
+
+function llegar(u: UnidadEnMesa, m: Mesa): AccionIA | null {
+  const hasta = sugerirInsercion(m.p, u)
+  if (!hasta) return null
+  return {
+    id: u.instanciaId,
+    tipo: 'llegar',
+    texto: 'Llega desde las reservas',
+    porque: `${
+      llegaRapido(m.p, u)
+        ? 'Con Despliegue rápido llega a cualquier punto a más de 8" de tus unidades'
+        : 'Llega a 6" o menos de un borde y a más de 8" de tus unidades'
+    }. ${rolDe(u) === 'asalto' ? 'Busca quedar cerca para cargar.' : 'Va por un objetivo que no controla.'} No mueve más este turno.`,
+    hasta,
+    estado: { accion: 'llego', resumen: 'Llegó desde las reservas' },
+  }
+}
+
 function mover(u: UnidadEnMesa, plan: PlanIA, m: Mesa): AccionIA {
   const id = u.instanciaId
   const mov = movimiento(resolverUnidad(u)?.stats.MOV ?? '0')
@@ -504,14 +563,13 @@ function mover(u: UnidadEnMesa, plan: PlanIA, m: Mesa): AccionIA {
   })
 
   if (trabadaCon(u, m.unidades).length > 0) {
-    // Acobardada tendría que huir a la desesperada: prefiere quedarse a combatir.
-    if (['asalto', 'linea'].includes(rolDe(u)) || u.marcas.includes('acobardada')) {
+    if (['asalto', 'linea'].includes(rolDe(u))) {
       return quieta('Se queda trabada', 'Está trabada y le conviene seguir combatiendo.')
     }
     const porque = 'Está trabada y no es una unidad de combate: retrocede. Este turno no dispara ni carga.'
     const meta = replegarse(u, m, porque)
-    const hasta = meta && mejorPosicion(u, mov, m, meta.costo)
-    if (!hasta || hasta === u.pos) return quieta('Se queda trabada', 'No tiene por dónde retroceder.')
+    const hasta = meta && !u.marcas.includes('acobardada') ? mejorPosicion(u, mov, m, meta.costo) : u.pos
+    if (hasta === u.pos) return huir(u, mov, m, meta) ?? quieta('Se queda trabada', 'No tiene por dónde salir, o huir le costaría demasiado.')
     return {
       id,
       tipo: 'mover',
@@ -831,6 +889,12 @@ export function decidirIA(p: Partida, previo: PlanIA | null, descartar?: string)
     }
     case 'movimiento':
       if (aptas[0]) plan.accion = mover(aptas[0], plan, m)
+      else {
+        for (const u of reservasDe(p, 'oponente').filter(x => puedeLlegar(p, x) && !estaHecha(estadoFase[x.instanciaId]))) {
+          plan.accion = llegar(u, m)
+          if (plan.accion) break
+        }
+      }
       break
     case 'disparo':
       for (const u of aptas) {

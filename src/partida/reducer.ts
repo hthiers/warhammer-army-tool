@@ -1,3 +1,4 @@
+import { RETIRA_A_RESERVAS, enReserva, perderReservas } from './reservas'
 import { anotarCombate, pasoDe, quienActua, siguientePaso } from './combate'
 import type { EstadoTablero, Fase, Lado, MarcaEstado, Punto, UnidadEnMesa } from '../types/tablero'
 import { distanciaEntrePuntos } from '../engine/geometria'
@@ -38,7 +39,11 @@ export type AccionPartida =
       /** Marca que la unidad gana o pierde junto con la acción. */
       marca?: MarcaEstado
       quitar?: MarcaEstado
+      /** Cómo quedó, si además perdió heridas. */
+      unidad?: UnidadEnMesa
     }
+  /** Al desplegar: deja una unidad en reservas, o la devuelve a la mesa. */
+  | { tipo: 'reservar'; instanciaId: string; si: boolean }
   | { tipo: 'iniciarAtaque'; atacanteId: string; modo: AtaqueEnCurso['modo'] }
   /** `estratagema`: la que usa la IA al verse elegida como blanco. */
   | { tipo: 'elegirBlanco'; blancoId: string | null; estratagema?: EstratagemaUsada }
@@ -83,6 +88,9 @@ export type AccionPartida =
   | { tipo: 'finMovimiento' }
   | { tipo: 'anotar'; resumen: string; lado: Lado }
   | { tipo: 'terminar' }
+
+/** [PESADA] no sirve el turno en que se despliega (24.16): cuenta como si hubiera movido mucho. */
+const RECORRIDO_AL_LLEGAR = 99
 
 const FASES: Fase[] = ['mando', 'movimiento', 'disparo', 'carga', 'combate', 'final']
 
@@ -164,6 +172,7 @@ function avanzarFase(p: Partida): Partida {
   }
   const turnoDe: Lado = p.juego.turnoDe === 'propio' ? 'oponente' : 'propio'
   const ronda = turnoDe === primerTurno(p) ? p.juego.ronda + 1 : p.juego.ronda
+  if (p.juego.ronda === 3 && ronda === 4) p = perderReservas(p)
   return {
     ...p,
     juego: {
@@ -263,17 +272,18 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
     case 'colocarUnidades':
       return { ...p, mesa: { ...p.mesa, unidades: a.unidades } }
     case 'moverUnidad': {
+      const llega = a.estado?.accion === 'llego'
       const movida: Partida = {
         ...p,
         mesa: {
           ...p.mesa,
-          unidades: p.mesa.unidades.map(u => (u.instanciaId === a.instanciaId ? conMarca({ ...u, pos: a.pos }, a.marca) : u)),
+          unidades: p.mesa.unidades.map(u => (u.instanciaId === a.instanciaId ? conMarca({ ...u, pos: a.pos }, a.marca, llega ? 'en_reserva' : undefined) : u)),
         },
         juego: a.estado
           ? {
               ...p.juego,
               estadoFase: { ...p.juego.estadoFase, [a.instanciaId]: a.estado },
-              recorrido: { ...p.juego.recorrido, [a.instanciaId]: recorridoCon(p, a.instanciaId, a.pos) },
+              recorrido: { ...p.juego.recorrido, [a.instanciaId]: llega ? RECORRIDO_AL_LLEGAR : recorridoCon(p, a.instanciaId, a.pos) },
             }
           : p.juego,
       }
@@ -288,7 +298,18 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
           unidades: p.mesa.unidades.map(u => (u.instanciaId === a.unidad.instanciaId ? a.unidad : u)),
         },
       }
+    case 'reservar':
+      return {
+        ...p,
+        mesa: {
+          ...p.mesa,
+          unidades: p.mesa.unidades.map(u =>
+            u.instanciaId === a.instanciaId ? conMarca(u, a.si ? 'en_reserva' : undefined, a.si ? undefined : 'en_reserva') : u
+          ),
+        },
+      }
     case 'marcarEnFase': {
+      if (a.unidad) p = aplicar(p, { tipo: 'actualizarUnidad', unidad: a.unidad })
       const marcada: Partida = {
         ...p,
         mesa:
@@ -356,7 +377,16 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
       return {
         ...p,
         etapa: 'jugando',
-        juego: { ...p.juego, ronda: 1, fase: 'mando', turnoDe, pm: pmBasicos(p.juego.pm), estadoFase: {} },
+        juego: {
+          ...p.juego,
+          ronda: 1,
+          fase: 'mando',
+          turnoDe,
+          pm: pmBasicos(p.juego.pm),
+          estadoFase: {},
+          enReservaAlInicio: p.mesa.unidades.filter(enReserva).map(u => u.instanciaId),
+          reposicionadas: [],
+        },
       }
     }
     case 'siguienteFase':
@@ -410,8 +440,14 @@ export function aplicar(p: Partida, a: AccionPartida): Partida {
         juego: { ...lista.juego, reanimadas: [...(lista.juego.reanimadas ?? []), a.unidad.instanciaId] },
       }
     }
-    case 'usarEstratagema':
-      return gastar(p, a.uso)
+    case 'usarEstratagema': {
+      const q = gastar(p, a.uso)
+      if (!RETIRA_A_RESERVAS.test(a.uso.efecto)) return q
+      return {
+        ...aplicar(q, { tipo: 'reservar', instanciaId: a.uso.unidadId, si: true }),
+        juego: { ...q.juego, reposicionadas: [...(q.juego.reposicionadas ?? []), a.uso.unidadId] },
+      }
+    }
     case 'elegirDoctrina':
       if (a.para) {
         const suyas = Object.fromEntries(a.para.map(id => [id, a.doctrina]))

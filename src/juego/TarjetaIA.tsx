@@ -36,7 +36,7 @@ export function TarjetaIA({ accion, unidad, arriba, ajustando, onAjustar, onHech
     )
   }
 
-  const d = accion.hasta ? Math.round(distanciaEntrePuntos(unidad.pos, accion.hasta) * 2) / 2 : null
+  const d = accion.hasta && accion.tipo !== 'llegar' ? Math.round(distanciaEntrePuntos(unidad.pos, accion.hasta) * 2) / 2 : null
   return (
     <div className={`${styles.tarjeta} ${lugar}`} role="group" aria-label="Acción de la IA">
       <span className={styles.quien}>{nombre}</span>

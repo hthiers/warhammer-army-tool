@@ -31,7 +31,7 @@ const A_QUEMARROPA = /pistola|a quemarropa/i
 
 /** Estados a medio resolver: ya tiró el dado, falta mover. */
 export function estaHecha(e: EstadoUnidadFase | undefined): boolean {
-  return e !== undefined && e.accion !== 'avanza' && e.accion !== 'carga'
+  return e !== undefined && !['avanza', 'carga', 'huye'].includes(e.accion)
 }
 
 export interface Aptitud {
@@ -66,9 +66,9 @@ export function aptitud(u: UnidadEnMesa, fase: Fase, ctx: Omit<Contexto, 'modo'>
     case 'movimiento':
       return si(
         trabada
-          ? `Está trabada: si la arrastras, retrocede${puede?.dispararTrasRetroceder ? ', y aun así podrá disparar y cargar' : ', y este turno no podrá disparar ni cargar'}. ${
-              u.marcas.includes('acobardada') ? 'Acobardada, solo puede hacer Huida desesperada: tirada de riesgo por miniatura.' : 'O déjala quieta.'
-            }`
+          ? u.marcas.includes('acobardada')
+            ? 'Está trabada y acobardada: solo puede retroceder con «Huida», o quedarse quieta.'
+            : `Está trabada: si la arrastras, retrocede${puede?.dispararTrasRetroceder ? ', y aun así podrá disparar y cargar' : ', y este turno no podrá disparar ni cargar'}. Rodeada, puede salir con «Huida», pasando por encima. O déjala quieta.`
           : 'Arrástrala para moverla, o elige Avanzar o Quieta.'
       )
 

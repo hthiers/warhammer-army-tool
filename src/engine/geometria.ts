@@ -230,7 +230,7 @@ export function controlObjetivo(
   ocDe: (u: UnidadEnMesa) => number,
   terreno: Terreno[]
 ): ControlObjetivo {
-  const dentro = unidades.filter(u => !u.marcas.includes('destruida') && enObjetivo(u, objetivo, terreno))
+  const dentro = unidades.filter(u => !u.marcas.includes('destruida') && !u.marcas.includes('en_reserva') && enObjetivo(u, objetivo, terreno))
 
   let propio = 0
   let oponente = 0

@@ -57,7 +57,7 @@ export const ESTRATAGEMAS_UNIVERSALES: Estratagema[] = [
     nombre: 'Inserción rápida',
     tipo: 'Estratagema básica',
     pm: 1,
-    cuando: 'Al inicio de la fase de disparo de tu oponente.',
+    cuando: 'Al final de la fase de movimiento de tu oponente.',
     blanco: '1 unidad amiga en reservas estratégicas (salvo AERONAVES).',
     efecto: 'Tu unidad hace un movimiento de inserción.',
     restricciones: 'No se puede usar durante la primera ronda de batalla.',

@@ -518,8 +518,10 @@ responden aquí, probando sobre la pantalla real.
   con combate a la carrera y la respuesta de quien queda trabado por una consolidación. Lo que
   la regla exige a cada miniatura se le pide a la ficha completa.
 - Falta: aplicar solas las estratagemas del jugador y las demás de la IA.
-- No cubre aún: reservas, transportes, acciones de misión, tirada de riesgo de la Huida
-  desesperada.
+- Reservas estratégicas (`src/partida/reservas.ts`): se eligen al desplegar, llegan desde la
+  ronda 2 y se pierden al final de la 3. La IA guarda solo las que tienen Despliegue rápido.
+- Huida desesperada con sus tiradas de riesgo, para los dos bandos.
+- No cubre aún: transportes y acciones de misión.
 
 **Hecho cuando:** una partida completa de 5 rondas se juega sin salir de Jugar. Con
 eso se borra `?clasico`.

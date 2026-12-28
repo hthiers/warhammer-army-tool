@@ -1,7 +1,7 @@
 import type { EntradaBitacora, Lado } from '../types/tablero'
 import { DOCTRINAS_COMBATE } from '../data/spacemarines/reglasFaccion'
 import { resolverUnidad } from '../engine/informe'
-import { estaHecha } from './fases'
+import { estaHecha, estaViva } from './fases'
 import type { AccionPartida } from './reducer'
 import type { Partida } from './tipos'
 
@@ -54,6 +54,10 @@ export function entradasDe(antes: Partida, despues: Partida, a: AccionPartida): 
             (a.para ? ` para ${a.para.flatMap(id => resolverUnidad(unidad(id)!)?.nombre ?? []).join(' y ')}` : '')
         ),
       ]
+    case 'siguienteFase':
+      return despues.mesa.unidades.flatMap((u, i) =>
+        !estaViva(u) && estaViva(antes.mesa.unidades[i]) ? de(u.instanciaId, 'se perdió, no llegó desde las reservas a tiempo') : []
+      )
     default:
       return usadas
   }

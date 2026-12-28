@@ -5,6 +5,8 @@ import { puntoEnPoligono } from '../engine/geometria'
 import type { EjercitoPartida, Partida, UnidadDeLista } from './tipos'
 import { hayLugar, perfilDe } from './ejercito'
 import { HOLGURA, cabeEnZona, caja, zonaDe } from './zonas'
+import { enCampo } from '../engine/ataque'
+import { reservasIA } from './reservas'
 import { sugerirUbicaciones } from './sugerencia'
 
 // ─── Despliegue inicial ──────────────────────────────────────────────────────
@@ -105,7 +107,18 @@ export function desplegarTodo(p: Partida): UnidadEnMesa[] {
     const us = unidadesDe(e, bando)
     const enFilas = zona ? colocarEnZona(us, zona, p.mesa.medidas) : us
     // Si la sugerencia no logra ubicar a todas (zona repleta), quedan las filas.
-    res.push(...((bando === 'oponente' && sugerirUbicaciones(p, bando, us)) || enFilas))
+    if (bando === 'propio') {
+      res.push(...enFilas)
+      continue
+    }
+    const guardadas = reservasIA(p, us)
+    const enMesa = us.filter(u => !guardadas.has(u.instanciaId))
+    const puestas = new Map((sugerirUbicaciones(p, bando, enMesa) ?? []).map(u => [u.instanciaId, u]))
+    res.push(
+      ...enFilas.map(u =>
+        guardadas.has(u.instanciaId) ? { ...u, marcas: ['en_reserva' as const] } : puestas.get(u.instanciaId) ?? u
+      )
+    )
   }
   return res
 }
@@ -115,6 +128,6 @@ export function fueraDeZona(p: Partida): string[] {
   const zona = zonaDe(p, 'propio')
   if (!zona) return []
   return p.mesa.unidades
-    .filter(u => u.bando === 'propio' && !puntoEnPoligono(u.pos, zona.poligono))
+    .filter(u => u.bando === 'propio' && enCampo(u) && !puntoEnPoligono(u.pos, zona.poligono))
     .map(u => u.instanciaId)
 }

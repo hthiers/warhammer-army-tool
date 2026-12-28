@@ -84,3 +84,22 @@ La **zona de amenaza** de una miniatura es el área del campo de batalla a **2" 
 
 - Mientras una miniatura amiga esté en la zona de amenaza de alguna miniatura enemiga, esas miniaturas (y las unidades a las que pertenecen) están **trabadas** entre sí.
 - Mientras una unidad no incluya miniaturas **trabadas**, **no está trabada**.
+
+---
+
+## Reservas estratégicas (20)
+
+### Colocar unidades en reserva (20.01)
+Antes de la batalla puedes dejar unidades fuera (salvo **FORTIFICACIONES**), hasta el **50 %** del límite de puntos del tamaño de batalla.
+
+### Unidades reposicionadas (20.02)
+Las que una regla retira de la mesa y pone en reservas durante la batalla. Conservan lo que las afectaba (por ejemplo, siguen **acobardadas**) y cuentan como que avanzaron o retrocedieron si lo hicieron ese turno.
+
+### Llegar (20.03)
+Desde la **segunda ronda**, con un movimiento de inserción. Al final de la **tercera ronda** se eliminan las que nunca llegaron, salvo las reposicionadas.
+
+### Movimiento de inserción (20.04)
+- **Dónde:** completamente a **6" o menos** de un borde del campo de batalla y a **más de 8"** en horizontal de toda unidad enemiga.
+- **Antes de la tercera ronda:** ninguna miniatura en la zona de despliegue del oponente.
+- **Después:** no puede hacer otro tipo de movimiento hasta la siguiente fase de carga.
+- **Despliegue rápido (24.09):** si toda miniatura lo tiene, en cualquier punto a más de 8" de toda unidad enemiga, aunque sea en la zona del oponente.

@@ -43,6 +43,7 @@ export function Leyenda({ unidades, seleccionada, onElegir, onCerrar }: Props) {
               <span className={styles.iniciales}>{et.ini}</span>
               <span className={styles.nombre}>
                 {et.completo}
+                {u.marcas.includes('en_reserva') && ' (en reservas)'}
                 {et.personaje && estrella}
               </span>
               <span className={styles.minis}>{u.miniaturas}</span>

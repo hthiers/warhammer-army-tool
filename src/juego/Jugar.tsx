@@ -7,12 +7,22 @@ import { enVigor } from '../partida/estratagemasIA'
 import { GUIA_FASE, MARCA_DE_ACCION, aptitud, estaHecha, estaViva, trabadaCon } from '../partida/fases'
 import { usoDe, vigentesEn } from '../partida/misEstratagemas'
 import { alcanceDeCombate, aptitudCombate, motivoNoMueve, pasoDe, puedeMoverEnCombate, quienActua } from '../partida/combate'
+import {
+  BANDA_DEL_BORDE,
+  LEJOS_DEL_ENEMIGO,
+  llegaRapido,
+  motivoNoInserta,
+  puedeLlegar,
+  reservasDe,
+  sugerirInsercion,
+  ultimaOportunidad,
+} from '../partida/reservas'
 import type { AccionIA } from '../partida/oponente'
 import { claveIA, decidirIA, evasivos, nombreDirectiva, planDe, preventivos, tocaIA } from '../partida/oponente'
 import { conSemicompania, conVision, permisosDe, usaDoctrinas } from '../partida/permisos'
 import { DOCTRINAS_COMBATE } from '../data/spacemarines/reglasFaccion'
 import { terrenoDePiezas } from '../data/tablero/footprints'
-import { armasDe, blancosDe, esUnica, motivoNoBlanco } from '../engine/ataque'
+import { armasDe, blancosDe, conPerdidas, danoPorRiesgo, enCampo, esUnica, motivoNoBlanco } from '../engine/ataque'
 import { FUERA_DE_AMENAZA, distanciaEntrePuntos, movimiento } from '../engine/geometria'
 import { resolverUnidad } from '../engine/informe'
 import {
@@ -34,11 +44,13 @@ import type { PestanaConsulta } from './Consultar'
 import { Consultar } from './Consultar'
 import { DialogoDoctrina } from './DialogoDoctrina'
 import { DialogoMarcador } from './DialogoMarcador'
+import { DialogoRiesgo } from './DialogoRiesgo'
 import { DialogoTirada } from './DialogoTirada'
 import { Leyenda } from './Leyenda'
 import { PanelAtaque } from './PanelAtaque'
 import { PanelUnidad } from './PanelUnidad'
 import { TarjetaIA } from './TarjetaIA'
+import { TarjetaLlegada } from './TarjetaLlegada'
 import styles from './Jugar.module.css'
 
 // ─── Jugar ───────────────────────────────────────────────────────────────────
@@ -95,11 +107,15 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   const [consultada, setConsultada] = useState<string | null>(null)
   const [tirada, setTirada] = useState<{ id: string; para: 'avanzar' | 'cargar' | 'liderazgo' } | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  /** Unidad tuya que llega desde las reservas, mientras eliges dónde. */
+  const [llegando, setLlegando] = useState<{ id: string; pos: Punto } | null>(null)
+  const [huida, setHuida] = useState<string | null>(null)
   const radioToquePx = useMemo(() => (TOQUE_MIN_MM * pxPorMm(cargarDispositivo())) / 2, [])
 
   const { juego } = partida
   const unidadTirada = partida.mesa.unidades.find(u => u.instanciaId === tirada?.id) ?? null
   const { fase, estadoFase } = juego
+  const unidadHuida = partida.mesa.unidades.find(u => u.instanciaId === huida) ?? null
   const { unidades } = partida.mesa
   const tuTurno = juego.turnoDe === 'propio'
   const terreno = useMemo(() => terrenoDePiezas(partida.mesa.piezas), [partida.mesa.piezas])
@@ -156,6 +172,21 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     if (idIA) setDestacar(d => ({ id: idIA, n: (d?.n ?? 0) + 1 }))
   }, [claveAccion, idIA])
 
+  // ── Reservas ──
+  const enPuerta = llegando ?? (accionIA?.tipo === 'llegar' ? { id: accionIA.id, pos: accionIA.hasta! } : null)
+  const quienLlega = unidades.find(u => u.instanciaId === enPuerta?.id) ?? null
+  // Estable entre dibujos: el mapa descarta el movimiento pendiente si la lista cambia.
+  const enMapa = useMemo(
+    () =>
+      enPuerta
+        ? unidades.map(u =>
+            u.instanciaId === enPuerta.id ? { ...u, pos: enPuerta.pos, marcas: u.marcas.filter(m => m !== 'en_reserva') } : u
+          )
+        : unidades,
+    [unidades, enPuerta?.id, enPuerta?.pos.x, enPuerta?.pos.y]
+  )
+  const motivoLlegada = llegando && quienLlega ? motivoNoInserta(partida, quienLlega, llegando.pos) : null
+
   const combate = fase === 'combate'
   const { paso } = pasoDe(partida)
   // La IA no tiene más que mover en este paso: sigue solo.
@@ -176,6 +207,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
 
   /** Las que se pueden arrastrar ahora. */
   const arrastrable = (u: UnidadEnMesa): boolean => {
+    if (llegando) return u.instanciaId === llegando.id
     if (ataque) return false
     if (actuaIA) return ajustando && u.instanciaId === accionIA?.id
     if (combate) return teToca && u.bando === 'propio' && puedeMoverEnCombate(partida, u)
@@ -183,7 +215,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     if (u.bando !== 'propio' || hechas.has(u.instanciaId)) return false
     return fase === 'movimiento' || (fase === 'carga' && estadoFase[u.instanciaId]?.accion === 'carga')
   }
-  const bloqueadas = new Set(unidades.filter(u => !arrastrable(u)).map(u => u.instanciaId))
+  const bloqueadas = new Set(enMapa.filter(u => !arrastrable(u)).map(u => u.instanciaId))
 
   /** Con un ataque abierto se apaga todo lo que no participa. */
   const fueraDeFoco = ataque
@@ -194,9 +226,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
       )
     : hechas
 
-  const unidadSel = unidades.find(u => u.instanciaId === seleccionada && estaViva(u)) ?? null
+  const unidadSel = unidades.find(u => u.instanciaId === seleccionada && enCampo(u)) ?? null
 
   function elegir(id: string | null) {
+    if (llegando) return
     setAviso(null)
     if (ataque) {
       if (!blanco && id) elegirBlanco(id)
@@ -243,6 +276,43 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     irA(pendientes[(i + 1) % pendientes.length].instanciaId)
   }
 
+  function empezarLlegada(u: UnidadEnMesa) {
+    const { ancho } = partida.mesa.medidas
+    const defensor = (partida.preparacion.mision?.rolPropio ?? 'defensor') === 'defensor'
+    const pos = sugerirInsercion(partida, u) ?? { x: ancho / 2, y: defensor ? u.radio : partida.mesa.medidas.alto - u.radio }
+    setAviso(null)
+    setLeyenda(false)
+    setSeleccionada(null)
+    setLlegando({ id: u.instanciaId, pos })
+    setDestacar(d => ({ id: u.instanciaId, n: (d?.n ?? 0) + 1 }))
+  }
+
+  function confirmarLlegada() {
+    if (!llegando || motivoLlegada) return
+    despachar({
+      tipo: 'moverUnidad',
+      instanciaId: llegando.id,
+      pos: llegando.pos,
+      estado: { accion: 'llego', resumen: 'Llegó desde las reservas' },
+    })
+    setLlegando(null)
+  }
+
+  /** Huida desesperada (09.07): una tirada de riesgo por miniatura antes de mover. */
+  function huir(u: UnidadEnMesa, fallos: number) {
+    const her = resolverUnidad(u)!.stats.HER
+    const pierde = fallos * danoPorRiesgo(u)
+    const unidad = conPerdidas(u, her, pierde)
+    const resumen = `Huida desesperada: ${pierde === 0 ? 'sin pérdidas' : `perdió ${pierde} ${pierde === 1 ? 'herida' : 'heridas'}`}`
+    despachar({
+      tipo: 'marcarEnFase',
+      instanciaId: u.instanciaId,
+      unidad,
+      estado: enCampo(unidad) ? { accion: 'huye', resumen } : { accion: 'paso', resumen: 'Huyó y fue eliminada' },
+    })
+    setHuida(null)
+  }
+
   // ── Acciones ────────────────────────────────────────────────────────────────
   function marcar(id: string, estado: EstadoUnidadFase) {
     setAviso(null)
@@ -281,6 +351,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   function mover(id: string, pos: Punto) {
     const u = unidades.find(x => x.instanciaId === id)
     if (!u) return
+    if (llegando) {
+      setLlegando({ id, pos })
+      return
+    }
     if (accionIA) {
       hechoIA(accionIA, pos)
       return
@@ -305,6 +379,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
       return
     }
     const e = estadoFase[id]
+    if (e?.accion !== 'huye' && u.marcas.includes('acobardada') && trabadaCon(u, unidades).length > 0) {
+      setAviso('Está acobardada: solo puede salir con una Huida desesperada. Tócala y elige «Huida».')
+      return
+    }
     const quedaTrabada = trabadaCon({ ...u, pos }, unidades).length > 0
     if (e?.accion === 'carga' && !quedaTrabada) {
       setAviso('La carga tiene que terminar a 2" o menos del enemigo. Si no alcanza, toca «No llega».')
@@ -320,18 +398,22 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         ? { accion: 'cargo', d6: e.d6, resumen: `Cargó ${d}` }
         : e?.accion === 'avanza'
           ? { accion: 'avanzo', d6: e.d6, resumen: `Avanzó ${d}` }
+          : e?.accion === 'huye'
+            ? { accion: 'retrocedio', resumen: `${e.resumen}. Movió ${d}` }
           : trabadaCon(u, unidades).length > 0
             ? { accion: 'retrocedio', resumen: `Retrocedió ${d}` }
             : { accion: 'movio', resumen: `Movió ${d}` }
     setAviso(avisoDeTerreno(u, pos))
     despachar({ tipo: 'moverUnidad', instanciaId: id, pos, estado, marca: MARCA_DE_ACCION[estado.accion] })
+    // Quien huye sin estar acobardada hace la tirada al terminar.
+    if (e?.accion === 'huye' && !u.marcas.includes('acobardada')) setTirada({ id, para: 'liderazgo' })
   }
 
   function hechoIA(a: AccionIA, pos = a.hasta) {
     setAjustando(false)
-    const { id: instanciaId, estado, marca, quitar, estratagema } = a
+    const { id: instanciaId, estado, marca, quitar, estratagema, cambios } = a
     if (a.unidad) despachar({ tipo: 'reanimarIA', unidad: a.unidad, estratagema })
-    else despachar({ tipo: 'resolverIA', instanciaId, pos, estado, marca, quitar, estratagema })
+    else despachar({ tipo: 'resolverIA', instanciaId, pos, estado, marca, quitar, estratagema, cambios })
   }
 
   function opcionesDe(u: UnidadEnMesa): Opcion[] {
@@ -347,7 +429,9 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         }
         const quieta = { etiqueta: 'Quieta', hacer: () => marcar(id, { accion: 'quieta', resumen: 'Se quedó quieta' }) }
         return trabadaCon(u, unidades).length > 0
-          ? [quieta]
+          ? e?.accion === 'huye'
+            ? [quieta]
+            : [{ etiqueta: 'Huida', hacer: () => setHuida(id) }, quieta]
           : [{ etiqueta: 'Avanzar', hacer: () => setTirada({ id, para: 'avanzar' }) }, quieta]
       }
       case 'disparo':
@@ -379,10 +463,11 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
   /** Tirada de liderazgo: 2D6 igual o mayor que su L (01.06 y 01.07). */
   function acobardamiento(u: UnidadEnMesa, total: number) {
     const paso = total >= parseInt(resolverUnidad(u)?.stats.LID ?? '7', 10)
+    const previo = fase === 'movimiento' ? estadoFase[u.instanciaId] : undefined
     despachar({
       tipo: 'marcarEnFase',
       instanciaId: u.instanciaId,
-      estado: { accion: 'paso', resumen: `Sacó ${total}: ${paso ? 'no se acobarda' : 'queda acobardada. No controla objetivos ni puede recibir estratagemas'}` },
+      estado: { accion: previo?.accion ?? 'paso', resumen: `${previo?.resumen ? `${previo.resumen}. ` : ''}Sacó ${total}: ${paso ? 'no se acobarda' : 'queda acobardada. No controla objetivos ni puede recibir estratagemas'}` },
       marca: paso ? undefined : 'acobardada',
       quitar: paso ? 'acobardada' : undefined,
     })
@@ -410,6 +495,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
     if ((!tuTurno && !combate) || u.bando !== 'propio') return null
     const e = estadoFase[u.instanciaId]
     if (e?.accion === 'avanza') return `Avanza ${movBase(u)}" + ${e.d6} = ${alcanceDeMovimiento(u.instanciaId)}". Arrástrala.`
+    if (e?.accion === 'huye') return `${e.resumen}. Arrástrala hasta ${movBase(u)}": puede pasar por encima de enemigos.`
     if (e?.accion === 'carga') return `Sacó ${e.d6}: arrástrala hasta quedar a 2" o menos del enemigo.`
     if (e && estaHecha(e)) return `${e.resumen ?? 'Ya actuó'}. Para cambiarlo, deshaz.`
     return aptitudes.get(u.instanciaId)?.texto ?? null
@@ -433,7 +519,9 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         : paso === 'combatir' && pendientes.length > 0
           ? GUIA_FASE.combate.tuya
           : 'El combate terminó.'
-  const guia = ataque && atacante
+  const guia = llegando && quienLlega
+    ? `Arrastra ${nombreDe(quienLlega)} a donde llega y confirma.`
+    : ataque && atacante
     ? blanco
       ? `Resuelve el ataque de ${nombreDe(atacante)} y ciérralo para seguir.`
       : blancos?.size
@@ -456,6 +544,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           : `La IA no tiene más que hacer en esta fase.${fase === 'mando' && directiva ? ` Directiva del turno: ${directiva}.` : ''}`
 
   const vivas = unidades.filter(estaViva)
+  const enReservas = [...reservasDe(partida, 'propio'), ...reservasDe(partida, 'oponente')].filter(u => u.instanciaId !== enPuerta?.id)
 
   return (
     <div className={styles.pantalla}>
@@ -481,10 +570,12 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         <span className={styles.espacio} />
         <button
           className={styles.boton}
-          disabled={!puedeDeshacer}
+          disabled={!puedeDeshacer && !llegando}
           onClick={() => {
             setAviso(null)
-            despachar({ tipo: 'deshacer' })
+            // Sin confirmar no hay nada en el historial: basta con soltarla.
+            if (llegando) setLlegando(null)
+            else despachar({ tipo: 'deshacer' })
           }}
           aria-label="Deshacer"
         >
@@ -508,7 +599,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
       </header>
 
       <div className={styles.guia}>
-        {!ataque && pendientes.length > 0 && (
+        {!ataque && !llegando && pendientes.length > 0 && (
           <button className={styles.contador} onClick={siguientePendiente} aria-label="Ir a la siguiente unidad pendiente">
             {pendientes.length === 1 ? 'falta 1' : `faltan ${pendientes.length}`}
           </button>
@@ -521,7 +612,7 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             Doctrina
           </button>
         )}
-        {actuaIA || pasaSola || (debeCombatir && !ataque) ? null : !ataque ? (
+        {actuaIA || llegando || pasaSola || (debeCombatir && !ataque) ? null : !ataque ? (
           <button className={styles.siguiente} onClick={siguienteFase}>
             {fase === 'final' ? 'Pasar el turno' : combate && paso !== 'fin' ? 'Listo' : 'Siguiente fase'}
           </button>
@@ -540,9 +631,29 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
         )}
       </div>
 
+      {enReservas.length > 0 && !llegando && (
+        <div className={styles.reservas}>
+          <span>Reservas:</span>
+          {enReservas.map(u => {
+            const lista = u.bando === 'propio' && fase === 'movimiento' && teToca && !ataque && puedeLlegar(partida, u)
+            return u.bando === 'propio' ? (
+              <button key={u.instanciaId} className={styles.reserva} disabled={!lista} onClick={() => empezarLlegada(u)}>
+                {lista ? 'Traer ' : ''}
+                {nombreDe(u)}
+                {ultimaOportunidad(partida, u) && ' · última ronda para llegar'}
+              </button>
+            ) : (
+              <span key={u.instanciaId} className={styles.reservaIA}>
+                IA: {nombreDe(u)}
+              </span>
+            )
+          })}
+        </div>
+      )}
+
       <div className={styles.mapa}>
         <MapaJuego
-          unidades={unidades}
+          unidades={enMapa}
           layout={partida.mesa}
           rolPropio={partida.preparacion.mision?.rolPropio ?? 'defensor'}
           asiento="abajo"
@@ -551,22 +662,41 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           rejilla="arrastre"
           mostrarZonaToque={false}
           iman
+          libre={llegando !== null || (ajustando && accionIA?.tipo === 'llegar')}
+          insercion={
+            quienLlega
+              ? {
+                  lejos: LEJOS_DEL_ENEMIGO,
+                  banda: llegaRapido(partida, quienLlega) ? null : BANDA_DEL_BORDE,
+                  contra: quienLlega.bando === 'propio' ? 'oponente' : 'propio',
+                }
+              : undefined
+          }
           // Al cargar hay que pegarse; al mover, quedar justo fuera de la amenaza.
           distanciaIman={combate ? 0 : fase === 'carga' ? 1 : FUERA_DE_AMENAZA}
           ajusteFino
           radioToquePx={radioToquePx}
-          seleccionada={ataque?.atacanteId ?? accionIA?.id ?? seleccionada}
+          seleccionada={llegando?.id ?? ataque?.atacanteId ?? accionIA?.id ?? seleccionada}
           destacar={destacar}
           encuadrarSenal={encuadrar}
           bloqueadas={bloqueadas}
           atenuadas={fueraDeFoco}
           blancos={blancoIA ? new Set([blancoIA.instanciaId]) : blancos}
-          flechas={accionIA?.hasta && !ajustando ? [{ id: accionIA.id, hasta: accionIA.hasta }] : undefined}
+          flechas={accionIA?.hasta && accionIA.tipo !== 'llegar' && !ajustando ? [{ id: accionIA.id, hasta: accionIA.hasta }] : undefined}
           movimientoDe={alcanceDeMovimiento}
           reveladas={reveladas}
           // El mapa no dibuja esto mientras arrastras ni con un movimiento por confirmar.
           sobreSeleccion={({ centro, radioPx, ancho, alto }) =>
-            accionIA && actorIA && !leyenda ? (
+            llegando && quienLlega ? (
+              <TarjetaLlegada
+                nombre={nombreDe(quienLlega)}
+                motivo={motivoLlegada}
+                rapido={llegaRapido(partida, quienLlega)}
+                arriba={centro.y > alto / 2}
+                onCancelar={() => setLlegando(null)}
+                onConfirmar={confirmarLlegada}
+              />
+            ) : accionIA && actorIA && !leyenda ? (
               accionIA.tipo !== 'atacar' && (
                 <TarjetaIA
                   key={claveAccion}
@@ -661,6 +791,10 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
             onUsar={(e, u) => {
               despachar({ tipo: 'usarEstratagema', uso: usoDe(partida, e, u) })
               setAviso(null)
+              if (e.id === 'insercion-rapida') {
+                setConsulta(false)
+                empezarLlegada(u)
+              }
             }}
             onCerrar={() => setConsulta(false)}
           />
@@ -693,7 +827,20 @@ export function Jugar({ partida, puedeDeshacer, despachar, onSalir }: Props) {
           }
           dados={tirada.para === 'avanzar' ? 1 : 2}
           onResultado={aplicarTirada}
-          onCancelar={() => setTirada(null)}
+          onCancelar={() => {
+            // Tras una huida la tirada es obligatoria: cancelar deshace el movimiento.
+            if (tirada.para === 'liderazgo' && fase === 'movimiento') despachar({ tipo: 'deshacer' })
+            setTirada(null)
+          }}
+        />
+      )}
+      {unidadHuida && (
+        <DialogoRiesgo
+          titulo={`Huida desesperada · ${nombreDe(unidadHuida)}`}
+          texto={`Tira 1D6 por miniatura: ${unidadHuida.miniaturas}. Por cada 1 o 2, la unidad sufre ${danoPorRiesgo(unidadHuida) === 1 ? '1 herida mortal' : '3 heridas mortales'}. Después mueve hasta ${movBase(unidadHuida)}" y puede pasar por encima de enemigos.`}
+          dados={unidadHuida.miniaturas}
+          onResultado={fallos => huir(unidadHuida, fallos)}
+          onCancelar={() => setHuida(null)}
         />
       )}
       {eligeDoctrina && (

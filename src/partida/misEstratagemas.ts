@@ -95,6 +95,8 @@ export function misEstratagemas(p: Partida): MiEstratagema[] {
       const unidades = candidatas(p, e)
       const motivo = usadas.some(x => x.id === e.id && x.momento === momento(p))
         ? 'Ya la usaste en esta fase.'
+        : p.juego.ronda === 1 && /durante la primera ronda/i.test(e.restricciones ?? '')
+          ? 'No se puede usar en la primera ronda.'
         : /por batalla/i.test(e.restricciones ?? '') && usadas.some(x => x.id === e.id)
           ? 'Ya la usaste en esta batalla.'
           : p.juego.pm.propio < e.pm

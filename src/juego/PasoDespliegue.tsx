@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Lado } from '../types/tablero'
+import type { Lado, UnidadEnMesa } from '../types/tablero'
 import type { Partida } from '../partida/tipos'
 import type { AccionEstado } from '../partida/reducer'
 import { desplegarTodo, fueraDeZona } from '../partida/despliegue'
+import { enCampo } from '../engine/ataque'
+import { resolverUnidad } from '../engine/informe'
+import { motivoNoReserva, puntosEnReserva, reservasDe } from '../partida/reservas'
 import { explicarPosicion, sugerirUbicaciones } from '../partida/sugerencia'
 import { MapaJuego } from '../mapa/MapaJuego'
 import { TOQUE_MIN_MM, cargarDispositivo, pxPorMm } from '../mapa/dispositivos'
@@ -20,6 +23,8 @@ interface Props {
   puedeDeshacer: boolean
   despachar: (a: AccionEstado) => void
 }
+
+const nombreDe = (u: UnidadEnMesa) => resolverUnidad(u)?.nombre ?? u.unidadId
 
 export function PasoDespliegue({ partida, puedeDeshacer, despachar }: Props) {
   const [seleccionada, setSeleccionada] = useState<string | null>(null)
@@ -45,17 +50,27 @@ export function PasoDespliegue({ partida, puedeDeshacer, despachar }: Props) {
     [partida.mesa.unidades]
   )
   const fuera = fueraDeZona(partida)
+  const guardadas = [...reservasDe(partida, 'propio'), ...reservasDe(partida, 'oponente')]
+  const { usados, maximo } = puntosEnReserva(partida, 'propio')
+  const elegida = partida.mesa.unidades.find(u => u.instanciaId === seleccionada && u.bando === 'propio' && enCampo(u))
+  const guardar = (u: UnidadEnMesa) => {
+    const motivo = motivoNoReserva(partida, u)
+    setAviso(motivo ?? `${nombreDe(u)} queda en reservas: llega desde la ronda 2, y si no ha llegado al terminar la 3, se pierde.`)
+    if (motivo) return
+    setSeleccionada(null)
+    despachar({ tipo: 'reservar', instanciaId: u.instanciaId, si: true })
+  }
 
   const explicacion = useMemo(() => {
     const u = partida.mesa.unidades.find(x => x.instanciaId === seleccionada)
-    return u ? explicarPosicion(partida, u) : null
+    return u && enCampo(u) ? explicarPosicion(partida, u) : null
   }, [partida, seleccionada])
 
   // Resultado del último botón de ubicar; se va al tocar una ficha.
   const [aviso, setAviso] = useState<string | null>(null)
   const ubicar = (bando: Lado) => {
     const ia = bando === 'oponente'
-    const suyas = partida.mesa.unidades.filter(u => u.bando === bando)
+    const suyas = partida.mesa.unidades.filter(u => u.bando === bando && enCampo(u))
     const sugeridas = sugerirUbicaciones(partida, bando, suyas)
     setSeleccionada(null)
     if (!sugeridas) {
@@ -107,6 +122,37 @@ export function PasoDespliegue({ partida, puedeDeshacer, despachar }: Props) {
         >
           Recolocar todo
         </button>
+      </div>
+
+      <div className={styles.barra}>
+        <span>
+          Reservas ({usados} de {maximo} pts):
+        </span>
+        {guardadas.map(u =>
+          u.bando === 'propio' ? (
+            <button
+              key={u.instanciaId}
+              className={styles.boton}
+              onClick={() => {
+                setAviso(`${nombreDe(u)} vuelve a la mesa. Revisa que no quede encima de otra.`)
+                despachar({ tipo: 'reservar', instanciaId: u.instanciaId, si: false })
+              }}
+            >
+              {nombreDe(u)} · volver a la mesa
+            </button>
+          ) : (
+            <strong key={u.instanciaId} className={styles.aviso}>
+              IA: {nombreDe(u)}
+            </strong>
+          )
+        )}
+        {elegida ? (
+          <button className={styles.boton} onClick={() => guardar(elegida)}>
+            Dejar {nombreDe(elegida)} en reservas
+          </button>
+        ) : (
+          !guardadas.some(u => u.bando === 'propio') && <span>Toca una unidad tuya para dejarla en reservas.</span>
+        )}
       </div>
 
       <div className={styles.explicacion} aria-live="polite">

@@ -1,10 +1,9 @@
 import type { Terreno, UnidadEnMesa } from '../types/tablero'
-import { estaOculta, laVe } from '../engine/ataque'
+import { enCampo, estaOculta, laVe } from '../engine/ataque'
 import { distancia } from '../engine/geometria'
 import { componentesDe } from '../engine/adjuntas'
 import { aplicarDano, hayHerida, heridasDeLaHerida, heridasMaximas, heridasTotales } from '../engine/heridas'
 import { resolverUnidad } from '../engine/informe'
-import { estaViva } from '../partida/fases'
 import styles from './PanelUnidad.module.css'
 
 interface Props {
@@ -34,7 +33,7 @@ export function PanelUnidad({ unidad, unidades, vista, ayuda, arriba, onCambiar,
   if (!perfil) return null
   const { stats } = perfil
   const cercanas = unidades
-    .filter(u => u.bando !== unidad.bando && estaViva(u))
+    .filter(u => u.bando !== unidad.bando && enCampo(u))
     .map(u => ({ u, d: distancia(unidad, u), ldv: laVe(unidad, u, vista) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, 3)

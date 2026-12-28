@@ -84,6 +84,10 @@ export interface EstadoUnidadFase {
     | 'combatio'
     | 'agrupo'
     | 'consolido'
+    /** Hizo las tiradas de riesgo de la Huida desesperada y le falta mover. */
+    | 'huye'
+    /** Llegó desde las reservas. */
+    | 'llego'
     /** Eligió no actuar, o resolvió algo que no deja otra huella. */
     | 'paso'
   /** Resultado del dado de avanzar (1D6) o de carga (2D6), si lo hubo. */
@@ -184,6 +188,10 @@ export interface Partida {
     ultimoDisparo?: Record<string, number>
     evento?: EventoJuego | null
     combate?: PasoCombate | null
+    /** Las que partieron la batalla en reservas. */
+    enReservaAlInicio?: string[]
+    /** Las que volvieron a las reservas durante la batalla: no se pierden al final de la ronda 3. */
+    reposicionadas?: string[]
     /** Doctrina de Combate activa, y las ya elegidas en la batalla. */
     doctrina?: DoctrinaId | null
     doctrinasUsadas?: DoctrinaId[]

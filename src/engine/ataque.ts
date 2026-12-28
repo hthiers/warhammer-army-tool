@@ -1,7 +1,7 @@
 import type { Arma, Bono, Permisos, Unidad } from '../types'
 import type { Terreno, UnidadEnMesa } from '../types/tablero'
 import { ZONA_AMENAZA, alcanceArma, distancia, enCobertura, lineaDeVision, enAreaDensa, tapadaAMedias } from './geometria'
-import { perfilEnTurno, resolverUnidad } from './adjuntas'
+import { componentesDe, perfilEnTurno, resolverUnidad } from './adjuntas'
 import { aplicarDano, grupoEnTurno, heridasTotales } from './heridas'
 
 // ─── Secuencia de ataque ─────────────────────────────────────────────────────
@@ -381,6 +381,9 @@ export function tirarHerir(n: number, p: PerfilAtaque): Tirada {
   const r = tirar(n).map(d => repetir(d, p.hiere, p.repiteHerir))
   return { exitos: r.filter(d => d >= p.hiere).length, criticos: r.filter(d => d >= p.critica).length }
 }
+
+/** Heridas mortales por cada tirada de riesgo fallada: 3 si toda miniatura es MONSTRUO o VEHÍCULO. */
+export const danoPorRiesgo = (u: UnidadEnMesa) => (componentesDe(u).every(c => c.miniaturas === 0 || esGrande(c.perfil)) ? 3 : 1)
 
 /** Tiradas de riesgo falladas (06.03): con 1-2. */
 export const tirarRiesgo = (n: number) => tirar(n).filter(d => d <= 2).length

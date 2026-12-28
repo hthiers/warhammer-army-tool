@@ -154,3 +154,37 @@
   border-radius: 50%;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
 }
+
+/* ─── Reservas ───────────────────────────────────────────────────────────── */
+
+.reservas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 15px;
+  background: var(--bg);
+  border-bottom: var(--border);
+}
+
+.reserva {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: #2f6fb5;
+  border: none;
+  border-radius: 999px;
+}
+
+.reserva:disabled {
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+}
+
+.reservaIA {
+  font-weight: 600;
+  color: #b23a3a;
+}

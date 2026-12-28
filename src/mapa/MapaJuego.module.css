@@ -480,3 +480,18 @@
 .lecturaExcede {
   color: #b23a3a;
 }
+
+/* ─── Llegar desde las reservas ──────────────────────────────────────────── */
+
+.vetado {
+  fill: rgba(178, 58, 58, 0.14);
+  stroke: #b23a3a;
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+.fueraDeBanda {
+  fill: rgba(0, 0, 0, 0.16);
+  stroke: #2f6fb5;
+  stroke-width: 1.5;
+}

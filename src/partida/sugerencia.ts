@@ -13,7 +13,7 @@ import {
   movimiento,
   puntoEnPoligono,
 } from '../engine/geometria'
-import { estaOculta, seRefugia } from '../engine/ataque'
+import { enCampo, estaOculta, seRefugia } from '../engine/ataque'
 import { resolverUnidad } from '../engine/informe'
 import { anchoDePaso, atraviesaDenso, chocaConDenso, elementosDensos } from '../engine/rutas'
 import type { Partida } from './tipos'
@@ -341,7 +341,7 @@ export function explicarPosicion(p: Partida, u: UnidadEnMesa): ExplicacionPosici
   if (perfil.adjunta) {
     const junto = p.mesa.unidades
       .filter(a => {
-        const otro = a.bando === u.bando && a.instanciaId !== u.instanciaId ? resolverUnidad(a) : undefined
+        const otro = a.bando === u.bando && enCampo(a) && a.instanciaId !== u.instanciaId ? resolverUnidad(a) : undefined
         return otro !== undefined && puedeAcompanar(perfil, otro)
       })
       .sort((a, b) => distancia(u, a) - distancia(u, b))[0]

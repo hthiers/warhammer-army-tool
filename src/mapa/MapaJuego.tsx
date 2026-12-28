@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import type { Punto, Rol, UnidadEnMesa } from '../types/tablero'
+import type { Lado, Pulgadas, Punto, Rol, UnidadEnMesa } from '../types/tablero'
 import { MESA_ALTO, MESA_ANCHO } from '../types/tablero'
 import type { ObjetivoMesa, PiezaTerreno, ZonaDespliegue } from '../types/tablero'
 import { terrenoDePiezas } from '../data/tablero/footprints'
@@ -95,6 +95,9 @@ interface Props {
 
   /** Arrastre libre, sin anillo, recorrido, imán ni ajuste fino: para desplegar. */
   libre?: boolean
+  /** Al llegar desde las reservas: radio vetado alrededor de cada enemigo y banda útil
+   *  desde el borde (null: toda la mesa). */
+  insercion?: { lejos: Pulgadas; banda: Pulgadas | null; contra: Lado }
 
   // ── Opcionales del P3 (turno enemigo) ──
   /** Movimientos planeados: flecha desde la ficha hasta un fantasma en el destino. */
@@ -182,6 +185,7 @@ export function MapaJuego(props: Props) {
     flechas,
     reveladas,
     libre = false,
+    insercion,
     distanciaIman = FUERA_DE_AMENAZA,
   } = props
   const iman = props.iman && !libre
@@ -232,7 +236,7 @@ export function MapaJuego(props: Props) {
   useEffect(() => onEscala(camara.escala), [camara.escala, onEscala])
 
   const terreno = useMemo(() => terrenoDePiezas(layout.piezas), [layout])
-  const vivasConfirmadas = unidades.filter(u => !u.marcas.includes('destruida'))
+  const vivasConfirmadas = unidades.filter(u => !u.marcas.includes('destruida') && !u.marcas.includes('en_reserva'))
 
   // Si las unidades cambian desde fuera (deshacer, otra situación), el movimiento
   // pendiente deja de tener sentido.
@@ -654,6 +658,30 @@ export function MapaJuego(props: Props) {
                 ))
               : [<circle key={o.id} cx={o.pos.x} cy={o.pos.y} r={3} className={styles.anilloObjetivo} vectorEffect="non-scaling-stroke" />]
           })}
+
+          {insercion && insercion.banda !== null && (
+            <rect
+              x={insercion.banda}
+              y={insercion.banda}
+              width={MESA_ANCHO - insercion.banda * 2}
+              height={MESA_ALTO - insercion.banda * 2}
+              className={styles.fueraDeBanda}
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {insercion &&
+            vivas
+              .filter(u => u.bando === insercion.contra)
+              .map(u => (
+                <circle
+                  key={u.instanciaId}
+                  cx={u.pos.x}
+                  cy={u.pos.y}
+                  r={u.radio + insercion.lejos}
+                  className={styles.vetado}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
 
           {/* Ayudas de arrastre: anillo de movimiento, fantasma y recorrido */}
           {!libre && ayuda && arrastrada && (
